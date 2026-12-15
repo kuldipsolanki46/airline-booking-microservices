@@ -90,25 +90,40 @@ public class GlobalExceptionHandler {
                 );
     }
 
+    private String findConstraintName(Throwable exception) {
+
+        Throwable cause = exception;
+
+        while (cause != null) {
+
+            if (cause instanceof
+                    org.hibernate.exception.ConstraintViolationException cve) {
+
+                return cve.getConstraintName();
+            }
+
+            cause = cause.getCause();
+        }
+
+        return null;
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> handleDataIntegrityViolation( DataIntegrityViolationException ex,  HttpServletRequest request) {
 
-        Throwable cause = ex.getMostSpecificCause();
+        String constraintName = findConstraintName(ex);
 
-        if (cause instanceof org.hibernate.exception.ConstraintViolationException cve) {
+        if ("uk_flight_number".equals(constraintName)) {
 
-            if ("uk_flight_number".equals(cve.getConstraintName())) {
-
-                return ResponseEntity.status(HttpStatus.CONFLICT).body(
-                        new ErrorResponse(
-                                LocalDateTime.now(),
-                                HttpStatus.CONFLICT.value(),
-                                "Conflict",
-                                "Flight number already exists.",
-                                request.getRequestURI()
-                        )
-                );
-            }
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(
+                    new ErrorResponse(
+                            LocalDateTime.now(),
+                            HttpStatus.CONFLICT.value(),
+                            "Conflict",
+                            "Flight number already exists.",
+                            request.getRequestURI()
+                    )
+            );
         }
 
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(

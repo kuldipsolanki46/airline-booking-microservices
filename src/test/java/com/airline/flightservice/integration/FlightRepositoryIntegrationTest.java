@@ -13,6 +13,8 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import org.springframework.test.context.ActiveProfiles;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
@@ -24,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @SpringBootTest
 @Testcontainers
 @Transactional // Roll back each test, including database constraint tests.
+@ActiveProfiles("test")
 class FlightRepositoryIntegrationTest {
 
     private static final LocalDateTime DEPARTURE = LocalDateTime.now().plusDays(3).withNano(0);

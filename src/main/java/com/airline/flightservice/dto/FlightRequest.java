@@ -43,5 +43,10 @@ public class FlightRequest {
 
     @NotNull(message = "Price is required")
     @Positive(message = "Price must be greater than zero")
+    @Digits(
+            integer = 8,
+            fraction = 2,
+            message = "Invalid price precision"
+    )
     private BigDecimal price;
 }
