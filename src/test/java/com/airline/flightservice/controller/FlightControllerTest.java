@@ -29,7 +29,10 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+
 @WebMvcTest(FlightController.class)
+@AutoConfigureMockMvc(addFilters = false)
 class FlightControllerTest {
 
     private static final LocalDateTime DEPARTURE = LocalDateTime.now().plusDays(3).withNano(0);
