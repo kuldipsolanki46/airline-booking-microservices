@@ -156,6 +156,12 @@ public class FlightService {
 //        flightRepository.save(existingFlight);
         // No need to explicitly save the existingFlight here because the @Transactional annotation ensures that changes to the managed entity are automatically persisted when the transaction commits.
 
+        // Explicitly flush pending changes so Hibernate applies @UpdateTimestamp
+        // before constructing the response. This ensures the response contains
+        // the latest updatedAt value. No additional save() is required because
+        // the entity is already managed by the current transaction.
+        flightRepository.flush();
+
         return responseBuild(existingFlight);
     }
 

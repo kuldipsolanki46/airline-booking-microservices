@@ -21,7 +21,7 @@ import lombok.AllArgsConstructor;
 @AllArgsConstructor
 @Entity
 @Table(name = "flights", uniqueConstraints = {
-        @UniqueConstraint(name = "uk_flightNumber", columnNames = "flight_number")
+        @UniqueConstraint(name = "uk_flight_number", columnNames = "flight_number")
 })
 public class Flight {
 
