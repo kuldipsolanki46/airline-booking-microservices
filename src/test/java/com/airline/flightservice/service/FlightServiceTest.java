@@ -5,6 +5,7 @@ import com.airline.flightservice.dto.FlightResponse;
 import com.airline.flightservice.entity.Flight;
 import com.airline.flightservice.exception.DuplicateFlightException;
 import com.airline.flightservice.exception.FlightNotFoundException;
+import com.airline.flightservice.repository.BookingRepository;
 import com.airline.flightservice.repository.FlightRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -12,11 +13,15 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -30,6 +35,9 @@ class FlightServiceTest {
 
     @Mock
     private FlightRepository flightRepository;
+
+    @Mock
+    private BookingRepository bookingRepository;
 
     @InjectMocks
     private FlightService flightService;
@@ -114,55 +122,96 @@ class FlightServiceTest {
 
     @Test
     void shouldThrowExceptionWhenUpdatingMissingFlight() {
-        when(flightRepository.findById(99L)).thenReturn(Optional.empty());
 
-        assertThrows(FlightNotFoundException.class,
-                () -> flightService.updateFlight(99L, createValidRequest()));
+        when(flightRepository.findByIdForUpdate(99L))
+                .thenReturn(Optional.empty());
 
-        verify(flightRepository).findById(99L);
-        verify(flightRepository, never()).save(any(Flight.class));
+        assertThrows(
+                FlightNotFoundException.class,
+                () -> flightService.updateFlight(
+                        99L, createValidRequest()
+                )
+        );
+
+        verify(flightRepository).findByIdForUpdate(99L);
+
+        verify(flightRepository, never())
+                .save(any(Flight.class));
     }
 
     @Test
     void shouldUpdateTotalSeatsAndPreserveBookedSeats() {
+
         Flight existingFlight = createExistingFlight();
+
         FlightRequest request = createValidRequest();
-        request.setTotalSeats(120); // Only the capacity changes.
+        request.setTotalSeats(120);
 
-        when(flightRepository.findById(1L)).thenReturn(Optional.of(existingFlight));
+        when(flightRepository.findByIdForUpdate(1L))
+                .thenReturn(Optional.of(existingFlight));
 
-        FlightResponse response = flightService.updateFlight(1L, request);
+        FlightResponse response =
+                flightService.updateFlight(1L, request);
 
         assertEquals(120, response.getTotalSeats());
-        assertEquals(90, response.getAvailableSeats()); // 120 - 30 booked
-        verify(flightRepository).findById(1L);
+        assertEquals(90, response.getAvailableSeats());
+
+        verify(flightRepository).findByIdForUpdate(1L);
+
+        verify(flightRepository).flush();
     }
 
     @Test
     void shouldRejectReducingTotalSeatsBelowBookedSeats() {
+
         Flight existingFlight = createExistingFlight();
+
         FlightRequest request = createValidRequest();
-        request.setTotalSeats(20); // Only capacity changes: 20 < 30 booked.
+        request.setTotalSeats(20);
 
-        when(flightRepository.findById(1L)).thenReturn(Optional.of(existingFlight));
+        when(flightRepository.findByIdForUpdate(1L))
+                .thenReturn(Optional.of(existingFlight));
 
-        assertThrows(IllegalArgumentException.class,
-                () -> flightService.updateFlight(1L, request));
-        verify(flightRepository, never()).save(any(Flight.class));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> flightService.updateFlight(1L, request)
+        );
+
+        assertEquals(100, existingFlight.getTotalSeats());
+        assertEquals(70, existingFlight.getAvailableSeats());
+
+        verify(flightRepository, never()).flush();
     }
 
     @Test
     void shouldRejectRouteChangeWhenBookingsExist() {
+
         Flight existingFlight = createExistingFlight();
+
         FlightRequest request = createValidRequest();
         request.setSource("Bangalore");
         request.setDestination("Chennai");
 
-        when(flightRepository.findById(1L)).thenReturn(Optional.of(existingFlight));
+        when(flightRepository.findByIdForUpdate(1L))
+                .thenReturn(Optional.of(existingFlight));
 
-        assertThrows(IllegalArgumentException.class,
-                () -> flightService.updateFlight(1L, request));
-        verify(flightRepository, never()).save(any(Flight.class));
+        when(bookingRepository.existsByFlight_Id(1L))
+                .thenReturn(true);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> flightService.updateFlight(1L, request)
+        );
+
+        assertEquals(
+                HttpStatus.CONFLICT,
+                exception.getStatusCode()
+        );
+
+        assertEquals("delhi", existingFlight.getSource());
+        assertEquals("mumbai", existingFlight.getDestination());
+
+        verify(flightRepository, never()).flush();
     }
 
     @Test
@@ -204,15 +253,159 @@ class FlightServiceTest {
 
     @Test
     void shouldRejectScheduleChangeWhenBookingsExist() {
+
         Flight existingFlight = createExistingFlight();
+
         FlightRequest request = createValidRequest();
+
         request.setDeparture(DEPARTURE.plusHours(1));
         request.setArrival(ARRIVAL.plusHours(1));
 
-        when(flightRepository.findById(1L)).thenReturn(Optional.of(existingFlight));
+        when(flightRepository.findByIdForUpdate(1L))
+                .thenReturn(Optional.of(existingFlight));
 
-        assertThrows(IllegalArgumentException.class,
-                () -> flightService.updateFlight(1L, request));
-        verify(flightRepository, never()).save(any(Flight.class));
+        when(bookingRepository.existsByFlight_Id(1L))
+                .thenReturn(true);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> flightService.updateFlight(1L, request)
+        );
+
+        assertEquals(
+                HttpStatus.CONFLICT,
+                exception.getStatusCode()
+        );
+
+        assertEquals(DEPARTURE, existingFlight.getDeparture());
+        assertEquals(ARRIVAL, existingFlight.getArrival());
+
+        verify(flightRepository, never()).flush();
+    }
+
+    @Test
+    void shouldRejectDeletingFlightWithBookingHistory() {
+        Flight flight = createExistingFlight();
+        Long id = flight.getId();
+
+        when(flightRepository.findByIdForUpdate(id))
+                .thenReturn(Optional.of(flight));
+
+        when(bookingRepository.existsByFlight_Id(id))
+                .thenReturn(true);
+
+        assertThatThrownBy(
+                () -> flightService.deleteFlight(id)
+        )
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(ex -> {
+
+                    ResponseStatusException responseException =
+                            (ResponseStatusException) ex;
+
+                    assertThat(responseException.getStatusCode())
+                            .isEqualTo(HttpStatus.CONFLICT);
+                });
+
+        verify(flightRepository, never())
+                .delete(any(Flight.class));
+    }
+
+    @Test
+    void shouldDeleteFlightWithoutBookingHistory() {
+
+        Flight flight = createExistingFlight();
+        flight.setAvailableSeats(flight.getTotalSeats());
+
+        when(flightRepository.findByIdForUpdate(1L))
+                .thenReturn(Optional.of(flight));
+
+        when(bookingRepository.existsByFlight_Id(1L))
+                .thenReturn(false);
+
+        flightService.deleteFlight(1L);
+
+        verify(flightRepository).findByIdForUpdate(1L);
+
+        verify(bookingRepository).existsByFlight_Id(1L);
+
+        verify(flightRepository).delete(flight);
+
+        verify(flightRepository).flush();
+    }
+
+    @Test
+    void shouldRejectDeletingMissingFlight() {
+
+        when(flightRepository.findByIdForUpdate(99L))
+                .thenReturn(Optional.empty());
+
+        assertThrows(
+                FlightNotFoundException.class,
+                () -> flightService.deleteFlight(99L)
+        );
+
+        verifyNoInteractions(bookingRepository);
+
+        verify(flightRepository, never())
+                .delete(any(Flight.class));
+    }
+
+    @Test
+    void shouldAllowPriceChangeWhenBookingsExist() {
+
+        Flight flight = createExistingFlight();
+
+        FlightRequest request = createValidRequest();
+        request.setPrice(new BigDecimal("7000.00"));
+
+        when(flightRepository.findByIdForUpdate(1L))
+                .thenReturn(Optional.of(flight));
+
+        FlightResponse response =
+                flightService.updateFlight(1L, request);
+
+        assertThat(response.getPrice())
+                .isEqualByComparingTo("7000.00");
+
+        assertEquals(70, response.getAvailableSeats());
+        assertEquals(100, response.getTotalSeats());
+
+        verify(flightRepository).flush();
+
+        verifyNoInteractions(bookingRepository);
+    }
+
+    @Test
+    void shouldRejectRouteChangeEvenWhenAllBookingsCancelled() {
+
+        Flight flight = createExistingFlight();
+
+        // All seats have been restored after cancellation.
+        flight.setAvailableSeats(100);
+
+        FlightRequest request = createValidRequest();
+        request.setSource("Ahmedabad");
+
+        when(flightRepository.findByIdForUpdate(1L))
+                .thenReturn(Optional.of(flight));
+
+        // Historical bookings still exist.
+        when(bookingRepository.existsByFlight_Id(1L))
+                .thenReturn(true);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> flightService.updateFlight(1L, request)
+        );
+
+        assertEquals(
+                HttpStatus.CONFLICT,
+                exception.getStatusCode()
+        );
+
+        assertEquals("delhi", flight.getSource());
+
+        verify(flightRepository, never()).flush();
     }
 }

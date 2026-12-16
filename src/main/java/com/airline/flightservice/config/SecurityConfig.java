@@ -119,6 +119,18 @@ public class SecurityConfig {
                                 "/api/v1/flights/**"
                         ).hasRole("ADMIN")
 
+                        // NEW: Admin endpoints
+                        .requestMatchers(
+                                "/api/v1/admin",
+                                "/api/v1/admin/**"
+                        ).hasRole("ADMIN")
+
+                        // NEW: Customer booking endpoints
+                        .requestMatchers(
+                                "/api/v1/bookings",
+                                "/api/v1/bookings/**"
+                        ).hasRole("USER")
+
                         .anyRequest().authenticated()
                 )
 

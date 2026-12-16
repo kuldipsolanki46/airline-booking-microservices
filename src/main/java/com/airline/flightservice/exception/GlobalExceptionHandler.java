@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Map;
 
@@ -113,6 +114,33 @@ public class GlobalExceptionHandler {
 
         String constraintName = findConstraintName(ex);
 
+        if ("fk_bookings_flight".equals(constraintName)) {
+
+            return ResponseEntity
+                    .status(HttpStatus.CONFLICT)
+                    .body(new ErrorResponse(
+                            LocalDateTime.now(),
+                            409,
+                            "Conflict",
+                            "Flight has associated bookings",
+                            request.getRequestURI()
+                    ));
+        }
+
+        if ("uk_booking_user_idempotency"
+                .equals(constraintName)) {
+
+            return ResponseEntity
+                    .status(HttpStatus.CONFLICT)
+                    .body(new ErrorResponse(
+                            LocalDateTime.now(),
+                            409,
+                            "Conflict",
+                            "Booking idempotency key conflict",
+                            request.getRequestURI()
+                    ));
+        }
+
         if ("uk_flight_number".equals(constraintName)) {
 
             return ResponseEntity.status(HttpStatus.CONFLICT).body(
@@ -147,6 +175,25 @@ public class GlobalExceptionHandler {
                         "message", ex.getReason() != null
                                 ? ex.getReason()
                                 : "Request failed"
+                ));
+    }
+
+    @ExceptionHandler(
+            org.springframework.dao.PessimisticLockingFailureException.class
+    )
+    public ResponseEntity<Map<String, Object>>
+    handleLockFailure(
+            org.springframework.dao
+                    .PessimisticLockingFailureException ex
+    ) {
+
+        return ResponseEntity
+                .status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header("Retry-After", "1")
+                .body(Map.of(
+                        "status", 503,
+                        "message",
+                        "Database temporarily busy. Retry request."
                 ));
     }
 }

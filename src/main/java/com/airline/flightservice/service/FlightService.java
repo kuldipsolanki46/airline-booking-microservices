@@ -1,3 +1,4 @@
+
 package com.airline.flightservice.service;
 
 import com.airline.flightservice.dto.FlightRequest;
@@ -6,52 +7,69 @@ import com.airline.flightservice.entity.Flight;
 import com.airline.flightservice.exception.DuplicateFlightException;
 import com.airline.flightservice.exception.FlightNotFoundException;
 import com.airline.flightservice.repository.FlightRepository;
+import com.airline.flightservice.repository.BookingRepository;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
-
 
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
-
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.domain.PageRequest;
-
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class FlightService {
-    private final FlightRepository flightRepository;
 
-    public FlightService(FlightRepository flightRepository) {
+    private final FlightRepository flightRepository;
+    private final BookingRepository bookingRepository;
+
+    public FlightService(
+            FlightRepository flightRepository,
+            BookingRepository bookingRepository
+    ) {
         this.flightRepository = flightRepository;
+        this.bookingRepository = bookingRepository;
     }
 
+    // ==================== NORMALIZATION ====================
+
     private String normalizeLocation(String location) {
-        return location.trim().toLowerCase();
+        return location.trim().toLowerCase(Locale.ROOT);
     }
 
     private String normalizeFlightNumber(String flightNumber) {
-        return flightNumber.trim().toUpperCase();
+        return flightNumber.trim().toUpperCase(Locale.ROOT);
     }
 
-    private Flight flightBuild (FlightRequest flightRequest) {
-        Flight flight = Flight.builder()
-                .flightNumber(normalizeFlightNumber(flightRequest.getFlightNumber()))
+    // ==================== ENTITY MAPPING ====================
+
+    private Flight flightBuild(FlightRequest flightRequest) {
+
+        return Flight.builder()
+                .flightNumber(
+                        normalizeFlightNumber(
+                                flightRequest.getFlightNumber()
+                        )
+                )
                 .source(normalizeLocation(flightRequest.getSource()))
-                .destination(normalizeLocation(flightRequest.getDestination()))
+                .destination(
+                        normalizeLocation(flightRequest.getDestination())
+                )
                 .departure(flightRequest.getDeparture())
                 .arrival(flightRequest.getArrival())
                 .totalSeats(flightRequest.getTotalSeats())
                 .price(flightRequest.getPrice())
                 .build();
-
-        return flight;
     }
 
-    private FlightResponse responseBuild (Flight flight) {
-        FlightResponse flightResponse = FlightResponse.builder()
+    // ==================== RESPONSE MAPPING ====================
+
+    private FlightResponse responseBuild(Flight flight) {
+
+        return FlightResponse.builder()
                 .id(flight.getId())
                 .flightNumber(flight.getFlightNumber())
                 .source(flight.getSource())
@@ -64,132 +82,250 @@ public class FlightService {
                 .createdAt(flight.getCreatedAt())
                 .updatedAt(flight.getUpdatedAt())
                 .build();
-
-        return flightResponse;
     }
+
+    // ==================== VALIDATION ====================
 
     private void validateFlightRequest(FlightRequest request) {
 
         if (!request.getDeparture().isBefore(request.getArrival())) {
-            throw new IllegalArgumentException("Departure must be before arrival");
+
+            throw new IllegalArgumentException(
+                    "Departure must be before arrival"
+            );
         }
 
-        if (normalizeLocation(request.getSource()).equals(normalizeLocation(request.getDestination()))) {
+        if (normalizeLocation(request.getSource())
+                .equals(normalizeLocation(request.getDestination()))) {
 
-            throw new IllegalArgumentException("Source and destination cannot be the same");
+            throw new IllegalArgumentException(
+                    "Source and destination cannot be the same"
+            );
         }
     }
 
+    // ==================== GET ALL FLIGHTS ====================
 
-
-
+    @Transactional(readOnly = true)
     public Page<FlightResponse> getAllFlights(Pageable pageable) {
+
         return flightRepository.findAll(pageable)
                 .map(this::responseBuild);
     }
 
+    // ==================== GET FLIGHT BY ID ====================
+
+    @Transactional(readOnly = true)
     public FlightResponse getFlightById(Long id) {
+
         Flight flight = flightRepository.findById(id)
-                .orElseThrow(() -> new FlightNotFoundException(id));
+                .orElseThrow(
+                        () -> new FlightNotFoundException(id)
+                );
 
         return responseBuild(flight);
     }
 
+    // ==================== CREATE FLIGHT ====================
+
+    @Transactional
     public FlightResponse createFlight(FlightRequest flightRequest) {
+
         validateFlightRequest(flightRequest);
 
-        String flightNumber = normalizeFlightNumber(flightRequest.getFlightNumber());
+        String flightNumber = normalizeFlightNumber(
+                flightRequest.getFlightNumber()
+        );
 
-        if (flightRepository.existsByFlightNumber((flightNumber))) {
+        if (flightRepository.existsByFlightNumber(flightNumber)) {
+
             throw new DuplicateFlightException(flightNumber);
         }
 
         Flight flight = flightBuild(flightRequest);
+
+        // Initially, all seats are available.
         flight.setAvailableSeats(flight.getTotalSeats());
 
         return responseBuild(flightRepository.save(flight));
     }
 
+    // ==================== UPDATE FLIGHT ====================
+
     @Transactional
-    public FlightResponse updateFlight(Long id, FlightRequest flightRequest) {
+    public FlightResponse updateFlight(
+            Long id,
+            FlightRequest flightRequest
+    ) {
+
         validateFlightRequest(flightRequest);
 
+        // Acquire a pessimistic write lock.
+        // Prevent concurrent booking and inventory updates.
+        Flight existingFlight = flightRepository.findByIdForUpdate(id)
+                .orElseThrow(
+                        () -> new FlightNotFoundException(id)
+                );
 
-        Flight existingFlight = flightRepository.findById(id).orElseThrow(() -> new FlightNotFoundException(id));
-        String flightNumber = normalizeFlightNumber(flightRequest.getFlightNumber());
+        // Normalize request values once.
+        String flightNumber = normalizeFlightNumber(
+                flightRequest.getFlightNumber()
+        );
 
-        if (flightRepository.existsByFlightNumberAndIdNot((flightNumber), id)) {
+        String source = normalizeLocation(
+                flightRequest.getSource()
+        );
+
+        String destination = normalizeLocation(
+                flightRequest.getDestination()
+        );
+
+        // Check whether another flight uses this flight number.
+        if (flightRepository.existsByFlightNumberAndIdNot(
+                flightNumber, id
+        )) {
+
             throw new DuplicateFlightException(flightNumber);
         }
 
+        // Calculate the number of currently booked seats.
         int bookedSeats = existingFlight.getTotalSeats()
                 - existingFlight.getAvailableSeats();
 
-        if (bookedSeats > 0) {
-            boolean routeChanged = !Objects.equals(existingFlight.getSource(), normalizeLocation(flightRequest.getSource())) ||
-                                    !Objects.equals(existingFlight.getDestination(), normalizeLocation(flightRequest.getDestination()));
-            if (routeChanged) {
-                throw new IllegalArgumentException( "Cannot change flight route when bookings exist");
-            }
-        }
-
+        // Capacity cannot be reduced below active booked seats.
         if (flightRequest.getTotalSeats() < bookedSeats) {
-            throw new IllegalArgumentException("Total seats cannot be less than booked seats");
+
+            throw new IllegalArgumentException(
+                    "Total seats cannot be less than booked seats"
+            );
         }
 
-        boolean scheduleChanged = !Objects.equals(existingFlight.getDeparture(), flightRequest.getDeparture()) ||
-                                    !Objects.equals(existingFlight.getArrival(), flightRequest.getArrival());
+        // Detect route changes.
+        boolean routeChanged =
+                !Objects.equals(existingFlight.getSource(), source)
+                        || !Objects.equals(
+                        existingFlight.getDestination(),
+                        destination
+                );
 
-        if (bookedSeats > 0 && scheduleChanged) {
-            throw new IllegalArgumentException("Cannot change flight schedule when bookings exist");
+        // Detect schedule changes.
+        boolean scheduleChanged =
+                !Objects.equals(
+                        existingFlight.getDeparture(),
+                        flightRequest.getDeparture()
+                )
+                        || !Objects.equals(
+                        existingFlight.getArrival(),
+                        flightRequest.getArrival()
+                );
+
+        // Protect flight history even if all bookings
+        // have already been cancelled.
+        //
+        // Short-circuit evaluation avoids a database query
+        // when neither route nor schedule is changing.
+        if ((routeChanged || scheduleChanged)
+                && bookingRepository.existsByFlight_Id(id)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Cannot change flight route or schedule "
+                            + "when booking history exists"
+            );
         }
 
+        // All validations passed. Update the managed entity.
         existingFlight.setFlightNumber(flightNumber);
-        existingFlight.setSource(normalizeLocation(flightRequest.getSource()));
-        existingFlight.setDestination(normalizeLocation(flightRequest.getDestination()));
+        existingFlight.setSource(source);
+        existingFlight.setDestination(destination);
         existingFlight.setDeparture(flightRequest.getDeparture());
         existingFlight.setArrival(flightRequest.getArrival());
         existingFlight.setTotalSeats(flightRequest.getTotalSeats());
-        existingFlight.setAvailableSeats(flightRequest.getTotalSeats() - bookedSeats);
+
+        // Preserve the number of currently booked seats.
+        existingFlight.setAvailableSeats(
+                flightRequest.getTotalSeats() - bookedSeats
+        );
+
         existingFlight.setPrice(flightRequest.getPrice());
 
-//        flightRepository.save(existingFlight);
-        // No need to explicitly save the existingFlight here because the @Transactional annotation ensures that changes to the managed entity are automatically persisted when the transaction commits.
-
-        // Explicitly flush pending changes so Hibernate applies @UpdateTimestamp
-        // before constructing the response. This ensures the response contains
-        // the latest updatedAt value. No additional save() is required because
-        // the entity is already managed by the current transaction.
+        // Hibernate dirty checking automatically detects
+        // changes to the managed entity.
+        //
+        // Explicit flush executes pending SQL updates and
+        // updates @UpdateTimestamp before response mapping.
         flightRepository.flush();
 
         return responseBuild(existingFlight);
     }
 
+    // ==================== DELETE FLIGHT ====================
+
+    @Transactional
     public void deleteFlight(Long id) {
-        Flight flight = flightRepository.findById(id)
-                .orElseThrow(() -> new FlightNotFoundException(id));
+
+        // Use the same flight lock as booking operations.
+        Flight flight = flightRepository.findByIdForUpdate(id)
+                .orElseThrow(
+                        () -> new FlightNotFoundException(id)
+                );
+
+        // Prevent deletion when any booking history exists,
+        // including cancelled bookings.
+        if (bookingRepository.existsByFlight_Id(id)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Cannot delete a flight with booking history"
+            );
+        }
 
         flightRepository.delete(flight);
+
+        // Execute deletion before returning from the method.
+        flightRepository.flush();
     }
 
-    public List<FlightResponse> searchFlights(String source, String destination) {
-        List<Flight> flights = flightRepository.findBySourceAndDestination(normalizeLocation(source), normalizeLocation(destination));
-        List<FlightResponse> flightResponses = flights.stream()
+    // ==================== SEARCH BY ROUTE ====================
+
+    @Transactional(readOnly = true)
+    public List<FlightResponse> searchFlights(
+            String source,
+            String destination
+    ) {
+
+        return flightRepository.findBySourceAndDestination(
+                        normalizeLocation(source),
+                        normalizeLocation(destination)
+                )
+                .stream()
                 .map(this::responseBuild)
                 .toList();
-        return flightResponses;
     }
 
-    public List<FlightResponse> searchFlightsByAvailableSeats(int availableSeats) {
-        List<Flight> flights = flightRepository.findByAvailableSeatsGreaterThanEqual(availableSeats);
-        List<FlightResponse> flightResponses = flights.stream()
+    // ==================== SEARCH BY AVAILABLE SEATS ====================
+
+    @Transactional(readOnly = true)
+    public List<FlightResponse> searchFlightsByAvailableSeats(
+            int availableSeats
+    ) {
+
+        return flightRepository
+                .findByAvailableSeatsGreaterThanEqual(availableSeats)
+                .stream()
                 .map(this::responseBuild)
                 .toList();
-        return flightResponses;
     }
 
+    // ==================== GET AVAILABLE SEATS ====================
+
+    @Transactional(readOnly = true)
     public int getAvailableSeats(Long id) {
-        Flight flight = flightRepository.findById(id).orElseThrow(() -> new FlightNotFoundException(id));
+
+        Flight flight = flightRepository.findById(id)
+                .orElseThrow(
+                        () -> new FlightNotFoundException(id)
+                );
 
         return flight.getAvailableSeats();
     }
