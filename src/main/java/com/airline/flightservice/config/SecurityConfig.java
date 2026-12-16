@@ -101,6 +101,14 @@ public class SecurityConfig {
                         ).permitAll()
 
                         .requestMatchers(
+                                HttpMethod.GET,
+                                "/",
+                                "/index.html",
+                                "/style.css",
+                                "/app.js"
+                        ).permitAll()
+
+                        .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/v1/auth/register",
                                 "/api/v1/auth/login",
@@ -130,6 +138,13 @@ public class SecurityConfig {
                                 "/api/v1/bookings",
                                 "/api/v1/bookings/**"
                         ).hasRole("USER")
+
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/actuator/health",
+                                "/actuator/health/liveness",
+                                "/actuator/health/readiness"
+                        ).permitAll()
 
                         .anyRequest().authenticated()
                 )

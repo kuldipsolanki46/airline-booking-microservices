@@ -1,4 +1,3 @@
-
 package com.airline.flightservice.service;
 
 import com.airline.flightservice.dto.FlightRequest;
@@ -219,12 +218,18 @@ public class FlightService {
                         flightRequest.getArrival()
                 );
 
+        boolean flightNumberChanged =
+                !Objects.equals(
+                        existingFlight.getFlightNumber(),
+                        flightNumber
+                );
+
         // Protect flight history even if all bookings
         // have already been cancelled.
         //
         // Short-circuit evaluation avoids a database query
         // when neither route nor schedule is changing.
-        if ((routeChanged || scheduleChanged)
+        if ((routeChanged || scheduleChanged || flightNumberChanged)
                 && bookingRepository.existsByFlight_Id(id)) {
 
             throw new ResponseStatusException(
