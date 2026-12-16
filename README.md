@@ -1,8 +1,20 @@
-# Airline Booking System
+# AERO — Airline Booking System
 
-A Java and Spring Boot REST backend for flight management, authentication and seat reservations. The project focuses on transactional consistency, concurrent inventory updates, idempotent booking requests and secure resource access.
+![Java 21](https://img.shields.io/badge/Java-21-orange) ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.2-6DB33F) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1) ![Docker](https://img.shields.io/badge/Docker-2496ED) ![Deployment](https://img.shields.io/badge/Deployment-Render%20%2B%20Neon-blue)
 
-**Current milestone:** transactional booking engine in a single Spring Boot application. Microservices extraction is planned, not yet implemented.
+A full-stack airline reservation application built with Java 21, Spring Boot and PostgreSQL, featuring JWT authentication, role-based authorization, transactional seat reservations and concurrency-safe inventory management.
+
+## Live demo
+
+**[Explore AERO](https://aero-airline-booking.onrender.com/)** · [Health endpoint](https://aero-airline-booking.onrender.com/actuator/health)
+
+- Browse available flights without signing in.
+- Register a customer account to reserve seats and manage bookings.
+- Administrators can manage flights and view reservations.
+
+The application is hosted on Render using Docker, with Neon as the managed PostgreSQL database. The free hosting instance may take time to wake up after inactivity. Flight listings and reservations are demonstration data, not real airline tickets. No payments are collected.
+
+**Current milestone:** deployed full-stack monolith. The `monolith-v1` branch is used for the live deployment; microservices extraction is planned, not yet implemented.
 
 ## Features
 
@@ -14,6 +26,8 @@ A Java and Spring Boot REST backend for flight management, authentication and se
 - User-scoped idempotency keys and database uniqueness constraints.
 - Booking ownership checks, historical price snapshots and booking-history protection for flight deletion and route/schedule changes.
 - Flyway migrations, DTO validation and centralized exception handling.
+- Responsive browser interface for flight search, authentication, reservations and administration.
+- Multi-stage Docker build, local Docker Compose environment and cloud deployment with health checks.
 
 ## Technology stack
 
@@ -24,14 +38,18 @@ A Java and Spring Boot REST backend for flight management, authentication and se
 | Security | Spring Security, OAuth2 Resource Server, HS256 JWT, BCrypt |
 | Persistence | Spring Data JPA, Hibernate, PostgreSQL |
 | Migrations | Flyway |
+| Frontend | HTML, CSS, JavaScript |
 | Build | Maven Wrapper |
+| Containerization | Docker, Docker Compose |
+| Hosting | Render (application), Neon (PostgreSQL) |
+| Monitoring | Spring Boot Actuator |
 | Testing | JUnit, Mockito, MockMvc, Testcontainers, Java HttpClient |
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    C[HTTP client] --> S[Spring Security / JWT]
+    C[Browser / HTTP client] --> S[Spring Security / JWT]
     S --> A[Auth controller]
     S --> F[Flight controller]
     S --> B[Booking and admin controllers]
@@ -45,6 +63,23 @@ flowchart TD
 ```
 
 All components currently run in one process and share one database. This allows booking and inventory updates to participate in the same local transaction.
+
+### Cloud deployment architecture
+
+```mermaid
+flowchart LR
+    G[GitHub: monolith-v1] -->|Auto-deploy on commit| R
+    U[Browser] -->|HTTPS| R[Render Docker container]
+    subgraph App[Spring Boot application]
+        UI[Static HTML / CSS / JS] --> API[REST API]
+        API --> JPA[Spring Data JPA]
+    end
+    R --> UI
+    R --> API
+    JPA -->|TLS JDBC| N[(Neon PostgreSQL)]
+```
+
+Render builds the repository Dockerfile and starts the packaged JAR. The frontend is served from the same Spring Boot application. Docker Compose is used locally, not by the cloud deployment. Neon persists data independently of application container restarts. Flyway applies pending migrations at startup.
 
 ## Database model
 
@@ -89,7 +124,53 @@ erDiagram
 
 The schema is managed through eight Flyway migrations (V1–V8). Hibernate validates the schema rather than creating it. V6 is a retained empty historical migration; V7 creates the refresh-token table. Do not modify applied migrations.
 
-## Getting started
+## Getting started with Docker (recommended)
+
+Prerequisites: Git, Docker Engine with Compose v2, Bash and OpenSSL.
+
+```bash
+git clone https://github.com/kuldipsolanki46/airline-booking-microservices.git
+cd airline-booking-microservices
+git switch monolith-v1
+```
+
+Create a local secret file once (do not overwrite an existing file):
+
+```bash
+if [ ! -e .env.docker ]; then
+  (umask 077
+   printf 'DB_PASSWORD=%s\n' "$(openssl rand -hex 24)"
+   printf 'JWT_SECRET=%s\n' "$(openssl rand -base64 32)"
+  ) > .env.docker
+fi
+
+docker compose --env-file .env.docker up -d --build
+curl http://localhost:8080/actuator/health
+```
+
+Open http://localhost:8080. The application binds to localhost; PostgreSQL is reachable through the internal Compose network. The named volume preserves database data across container recreation.
+
+```bash
+docker compose --env-file .env.docker ps
+docker compose --env-file .env.docker logs -f airline-app
+docker compose --env-file .env.docker down
+```
+
+Do not use `down -v` unless you intentionally want to delete the local database volume. Stop any other application occupying port 8080 before starting Compose.
+
+To create a local administrator, register through the UI, then run:
+
+```bash
+docker compose --env-file .env.docker exec postgres psql -U airline_user -d airline_flight_db
+```
+
+```sql
+UPDATE users SET role = 'ADMIN' WHERE email = 'your-registered-email@example.com';
+```
+
+Log out and log back in to obtain updated role claims. Use your own email and never publish administrator credentials.
+
+## Getting started without Docker
 
 ### Prerequisites
 
@@ -142,6 +223,24 @@ chmod +x mvnw run.sh
 ```
 
 Flyway applies pending migrations automatically. The API is available at `http://localhost:8080/api/v1` by default.
+
+## Cloud deployment configuration
+
+The deployed service uses the Docker runtime, `monolith-v1` branch, repository root as build context, `./Dockerfile`, and `/actuator/health` as the health check path. Render provides the runtime `PORT`. Create a Neon database and configure these environment variables in Render:
+
+| Variable | Example / purpose |
+|---|---|
+| `DB_URL` | `jdbc:postgresql://YOUR_NEON_HOST/airline_flight_db?sslmode=require&channelBinding=require` |
+| `DB_USERNAME` | Neon database role |
+| `DB_PASSWORD` | Neon database password |
+| `JWT_SECRET` | Fresh secret generated with `openssl rand -base64 32` |
+| `DB_POOL_SIZE` | `3` |
+| `SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE` | `0` |
+| `JAVA_TOOL_OPTIONS` | `-Xms64m -Xmx256m -XX:+ExitOnOutOfMemoryError` |
+| `SERVER_TOMCAT_THREADS_MAX` | `30` |
+| `SERVER_TOMCAT_THREADS_MIN_SPARE` | `2` |
+
+These memory settings are initial values for a 512 MB instance, not performance benchmarks. Keep cloud credentials separate from local credentials. Do not commit secret files. The cloud database starts independently of local data; register and promote a private admin through the Neon SQL editor, then add demonstration flights. Automatic deployment is enabled on commits to the deployment branch; automated test gating is planned.
 
 ## REST API reference
 
@@ -295,6 +394,11 @@ Coverage includes authentication, authorization, database constraints, flight op
 
 ```text
 .
+├── Dockerfile
+├── compose.yaml
+├── .dockerignore
+├── README.md
+├── frontend/
 ├── pom.xml
 ├── mvnw
 ├── run.sh
@@ -310,6 +414,7 @@ Coverage includes authentication, authorization, database constraints, flight op
 │   └── service/
 ├── src/main/resources/
 │   ├── application.yaml
+│   ├── static/
 │   └── db/migration/
 └── src/test/
 ```
@@ -323,6 +428,12 @@ Planned milestones:
 - Extract independently deployable auth, flight and booking services with separate data ownership.
 - Introduce API Gateway, Eureka and centralized configuration.
 - Implement distributed reservation consistency, Kafka events and payment/notification workflows.
-- Add Redis caching, Docker Compose, GitHub Actions and Kubernetes deployment.
+- Add Redis caching, GitHub Actions and Kubernetes deployment.
+- Improve demo data maintenance, authentication abuse protection and monitoring.
+- Introduce stable pagination DTOs and automated deployment test gates.
 
 These are planned capabilities, not features of the current snapshot.
+
+## Author
+
+**Kuldip Solanki** — [GitHub](https://github.com/kuldipsolanki46)
