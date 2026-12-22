@@ -37,3 +37,5 @@ build/
 !.env.example
 *.pem
 *.key
+
+**/target/
