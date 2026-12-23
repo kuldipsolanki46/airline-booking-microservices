@@ -26,3 +26,7 @@ HELP.md
 **/*.key
 **/.env
 **/.env.*
+
+auth-service/config/
+flight-service/config/
+booking-service/config/

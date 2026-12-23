@@ -24,11 +24,6 @@ spring:
     validate-on-migrate: true
     baseline-on-migrate: false
 
-  logging:
-    level:
-      org.springframework.security: DEBUG
-      org.springframework.security.oauth2: TRACE
-
 server:
   port: ${AUTH_PORT:8081}
   shutdown: graceful

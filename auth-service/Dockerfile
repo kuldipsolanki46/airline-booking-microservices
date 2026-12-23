@@ -10,17 +10,15 @@ WORKDIR /app
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
 
-COPY legacy-monolith/pom.xml legacy-monolith/pom.xml
 COPY auth-service/pom.xml auth-service/pom.xml
 
 RUN chmod +x mvnw
 
-RUN ./mvnw -B -pl auth-service -am dependency:go-offline
+RUN ./mvnw -B -f auth-service/pom.xml dependency:go-offline
 
 COPY auth-service/src/ auth-service/src/
 
-RUN ./mvnw -B -pl auth-service -am \
-    clean package -DskipTests
+RUN ./mvnw -B -f auth-service/pom.xml clean package -DskipTests
 
 
 # ==========================

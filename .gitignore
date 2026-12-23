@@ -48,3 +48,7 @@ build/
 auth-service/keys/
 *.pem
 *.key
+
+auth-service/config/
+flight-service/config/
+booking-service/config/
