@@ -1,0 +1,29 @@
+
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    open-in-view: false
+
+  flyway:
+    enabled: true
+    validate-on-migrate: true
+
+  datasource:
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+
+app:
+  jwt:
+    issuer: airline-auth-service
+    audience: airline-api
+    key-id: aero-test-key
+    access-token-expiration: 900
+    refresh-token-expiration: 604800
+
+logging:
+  level:
+    org.springframework.security: WARN
+    org.hibernate.SQL: WARN

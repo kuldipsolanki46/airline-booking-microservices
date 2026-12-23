@@ -39,3 +39,12 @@ build/
 *.key
 
 **/target/
+**/keys/
+**/*.pem
+**/*.key
+**/.env
+**/.env.*
+
+auth-service/keys/
+*.pem
+*.key

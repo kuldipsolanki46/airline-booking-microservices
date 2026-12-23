@@ -21,3 +21,8 @@ README.md
 HELP.md
 
 **/target/
+**/keys/
+**/*.pem
+**/*.key
+**/.env
+**/.env.*

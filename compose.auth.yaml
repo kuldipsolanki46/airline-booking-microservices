@@ -1,0 +1,70 @@
+
+name: aero-auth
+
+services:
+
+  auth-postgres:
+
+    image: postgres:16-alpine
+
+    environment:
+      POSTGRES_DB: auth_db
+      POSTGRES_USER: auth_user
+      POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD}
+
+    volumes:
+      - auth_postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U auth_user -d auth_db
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+    restart: unless-stopped
+
+    mem_limit: 256m
+
+
+  auth-service:
+
+    build:
+      context: .
+      dockerfile: auth-service/Dockerfile
+
+    image: aero-auth-service:0.1
+
+    ports:
+      - "127.0.0.1:8081:8081"
+
+    environment:
+      AUTH_DB_URL: jdbc:postgresql://auth-postgres:5432/auth_db
+      AUTH_DB_USERNAME: auth_user
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD}
+
+      AUTH_PRIVATE_KEY: file:/run/keys/private.pem
+      AUTH_PUBLIC_KEY: file:/run/keys/public.pem
+
+      APP_JWT_KEY_ID: aero-docker-key-1
+
+      AUTH_PORT: 8081
+
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx256m -XX:+ExitOnOutOfMemoryError"
+
+    volumes:
+      - ./auth-service/keys/docker/private.pem:/run/keys/private.pem:ro
+      - ./auth-service/keys/docker/public.pem:/run/keys/public.pem:ro
+
+    depends_on:
+      auth-postgres:
+        condition: service_healthy
+
+    restart: unless-stopped
+
+    mem_limit: 512m
+
+
+volumes:
+  auth_postgres_data:

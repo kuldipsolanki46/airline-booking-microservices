@@ -34,6 +34,7 @@
 
     <modules>
         <module>legacy-monolith</module>
+        <module>auth-service</module>
     </modules>
 
 </project>
