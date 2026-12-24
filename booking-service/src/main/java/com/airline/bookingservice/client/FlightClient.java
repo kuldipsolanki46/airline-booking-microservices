@@ -5,14 +5,15 @@ import com.airline.bookingservice.dto.ReservationResponse;
 import org.springframework.beans.factory.annotation.Value;
 
 import org.springframework.http.MediaType;
-
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 
 import org.springframework.stereotype.Component;
 
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.util.UriComponentsBuilder;
 
+import java.net.URI;
 import java.net.http.HttpClient;
 
 import java.time.Duration;
@@ -23,17 +24,23 @@ import java.util.UUID;
 @Component
 public class FlightClient {
 
+    private static final String RESERVATION_PATH =
+            "/internal/v1/flights/{flightId}/reservations/{bookingId}";
+
     private final RestClient restClient;
+
+    private final FlightCallExecutor flightCallExecutor;
 
     public FlightClient(
 
-            @Value("${app.flight-service.base-url}")
-            String baseUrl,
+            FlightCallExecutor flightCallExecutor,
 
             @Value("${app.flight-service.internal-password}")
             String internalPassword
 
     ) {
+
+        this.flightCallExecutor = flightCallExecutor;
 
         HttpClient httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(2))
@@ -42,11 +49,11 @@ public class FlightClient {
         JdkClientHttpRequestFactory requestFactory =
                 new JdkClientHttpRequestFactory(httpClient);
 
-        requestFactory.setReadTimeout(Duration.ofSeconds(5));
+        requestFactory.setReadTimeout(
+                Duration.ofSeconds(5)
+        );
 
         this.restClient = RestClient.builder()
-
-                .baseUrl(baseUrl)
 
                 .requestFactory(requestFactory)
 
@@ -60,6 +67,10 @@ public class FlightClient {
                 .build();
     }
 
+    // ==========================
+    // Reserve seats
+    // ==========================
+
     public ReservationResponse reserveSeats(
 
             Long flightId,
@@ -68,31 +79,38 @@ public class FlightClient {
 
     ) {
 
-        ReservationResponse response = restClient.put()
+        return flightCallExecutor.execute(baseUri -> {
 
-                .uri(
-                        "/internal/v1/flights/{flightId}/reservations/{bookingId}",
-                        flightId,
-                        bookingId
-                )
+            ReservationResponse response = restClient.put()
 
-                .contentType(MediaType.APPLICATION_JSON)
+                    .uri(buildReservationUri(
+                            baseUri,
+                            flightId,
+                            bookingId
+                    ))
 
-                .body(Map.of("seatCount", seatCount))
+                    .contentType(MediaType.APPLICATION_JSON)
 
-                .retrieve()
+                    .body(Map.of("seatCount", seatCount))
 
-                .body(ReservationResponse.class);
+                    .retrieve()
 
-        if (response == null) {
+                    .body(ReservationResponse.class);
 
-            throw new RestClientException(
-                    "Empty reservation response"
-            );
-        }
+            if (response == null) {
 
-        return response;
+                throw new RestClientException(
+                        "Empty reservation response"
+                );
+            }
+
+            return response;
+        });
     }
+
+    // ==========================
+    // Release seats
+    // ==========================
 
     public ReservationResponse releaseSeats(
 
@@ -101,27 +119,35 @@ public class FlightClient {
 
     ) {
 
-        ReservationResponse response = restClient.delete()
+        return flightCallExecutor.execute(baseUri -> {
 
-                .uri(
-                        "/internal/v1/flights/{flightId}/reservations/{bookingId}",
-                        flightId,
-                        bookingId
-                )
+            ReservationResponse response =
+                    restClient.delete()
 
-                .retrieve()
+                            .uri(buildReservationUri(
+                                    baseUri,
+                                    flightId,
+                                    bookingId
+                            ))
 
-                .body(ReservationResponse.class);
+                            .retrieve()
 
-        if (response == null) {
+                            .body(ReservationResponse.class);
 
-            throw new RestClientException(
-                    "Empty release response"
-            );
-        }
+            if (response == null) {
 
-        return response;
+                throw new RestClientException(
+                        "Empty release response"
+                );
+            }
+
+            return response;
+        });
     }
+
+    // ==========================
+    // Get reservation
+    // ==========================
 
     public ReservationResponse getReservation(
 
@@ -130,16 +156,53 @@ public class FlightClient {
 
     ) {
 
-        return restClient.get()
+        return flightCallExecutor.execute(baseUri -> {
 
-                .uri(
-                        "/internal/v1/flights/{flightId}/reservations/{bookingId}",
+            ReservationResponse response = restClient.get()
+
+                    .uri(buildReservationUri(
+                            baseUri,
+                            flightId,
+                            bookingId
+                    ))
+
+                    .retrieve()
+
+                    .body(ReservationResponse.class);
+
+            if (response == null) {
+
+                throw new RestClientException(
+                        "Empty reservation response"
+                );
+            }
+
+            return response;
+        });
+    }
+
+    // ==========================
+    // URI builder
+    // ==========================
+
+    private URI buildReservationUri(
+
+            URI baseUri,
+            Long flightId,
+            UUID bookingId
+
+    ) {
+
+        return UriComponentsBuilder
+                .fromUri(baseUri)
+
+                .path(RESERVATION_PATH)
+
+                .buildAndExpand(
                         flightId,
                         bookingId
                 )
 
-                .retrieve()
-
-                .body(ReservationResponse.class);
+                .toUri();
     }
 }
