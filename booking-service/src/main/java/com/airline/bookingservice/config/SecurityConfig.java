@@ -81,6 +81,10 @@ public class SecurityConfig {
                                 "/api/v1/bookings",
                                 "/api/v1/bookings/**"
                         ).hasAnyRole("USER", "ADMIN")
+                        .requestMatchers(
+                                HttpMethod.DELETE,
+                                "/api/v1/bookings/*"
+                        ).hasAnyRole("USER", "ADMIN")
 
                         .anyRequest().denyAll()
                 )

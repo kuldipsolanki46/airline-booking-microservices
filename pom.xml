@@ -39,6 +39,7 @@
         <module>flight-service</module>
         <module>booking-service</module>
         <module>api-gateway</module>
+        <module>discovery-server</module>
     </modules>
 
     <dependencyManagement>

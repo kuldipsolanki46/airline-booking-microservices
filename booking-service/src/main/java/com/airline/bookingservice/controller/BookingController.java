@@ -68,21 +68,18 @@ public class BookingController {
                         userId
                 );
 
-        if (response.status() == BookingStatus.PENDING) {
+        HttpStatus status = switch (response.status()) {
 
-            return ResponseEntity
-                    .accepted()
-                    .body(response);
-        }
+            case CONFIRMED, CANCELLED -> HttpStatus.OK;
 
-        if (response.status() == BookingStatus.REJECTED) {
+            case PENDING, CANCEL_PENDING -> HttpStatus.ACCEPTED;
 
-            return ResponseEntity
-                    .status(HttpStatus.CONFLICT)
-                    .body(response);
-        }
+            case REJECTED -> HttpStatus.CONFLICT;
+        };
 
-        return ResponseEntity.ok(response);
+        return ResponseEntity
+                .status(status)
+                .body(response);
     }
 
     @GetMapping("/{bookingId}")
