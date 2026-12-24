@@ -36,6 +36,7 @@
         <module>legacy-monolith</module>
         <module>auth-service</module>
         <module>flight-service</module>
+        <module>booking-service</module>
     </modules>
 
 </project>

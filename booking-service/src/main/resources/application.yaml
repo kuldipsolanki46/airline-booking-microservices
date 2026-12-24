@@ -1,0 +1,61 @@
+spring:
+  application:
+    name: booking-service
+
+  datasource:
+    url: ${BOOKING_DB_URL:jdbc:postgresql://localhost:5432/booking_db}
+    username: ${BOOKING_DB_USERNAME:booking_user}
+    password: ${BOOKING_DB_PASSWORD}
+
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+      connection-timeout: 10000
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    show-sql: false
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    validate-on-migrate: true
+    baseline-on-migrate: false
+
+  data:
+    web:
+      pageable:
+        max-page-size: 100
+
+server:
+  address: ${BOOKING_BIND_ADDRESS:127.0.0.1}
+  port: ${BOOKING_PORT:8083}
+  shutdown: graceful
+
+  error:
+    include-stacktrace: never
+    include-message: never
+
+app:
+  jwt:
+    issuer: airline-auth-service
+    audience: airline-api
+    jwk-set-uri: ${AUTH_JWKS_URI:http://localhost:8081/.well-known/jwks.json}
+
+  flight-service:
+    base-url: ${FLIGHT_SERVICE_URL:http://localhost:8082}
+    internal-password: ${INTERNAL_BOOKING_PASSWORD}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true

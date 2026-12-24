@@ -71,12 +71,6 @@ public class SeatReservationService {
             SeatReservation reservation =
                     existingReservation.get();
 
-            validateExistingReservation(
-                    reservation,
-                    flightId,
-                    request.seatCount()
-            );
-
             if (reservation.getStatus()
                     == ReservationStatus.RELEASED) {
 
@@ -85,6 +79,12 @@ public class SeatReservationService {
                         "Reservation has already been released"
                 );
             }
+
+            validateExistingReservation(
+                    reservation,
+                    flightId,
+                    request.seatCount()
+            );
 
             // Idempotent retry: don't deduct seats again.
 
@@ -172,14 +172,50 @@ public class SeatReservationService {
                         () -> new FlightNotFoundException(flightId)
                 );
 
-        SeatReservation reservation =
-                reservationRepository.findByBookingId(bookingId)
-                        .orElseThrow(() ->
-                                new ResponseStatusException(
-                                        HttpStatus.NOT_FOUND,
-                                        "Reservation not found"
-                                )
-                        );
+        Optional<SeatReservation> existingReservation =
+                reservationRepository.findByBookingId(bookingId);
+
+// No reservation exists yet.
+// Create a cancellation marker to prevent future reservations.
+        if (existingReservation.isEmpty()) {
+
+            Instant now = Instant.now();
+
+            SeatReservation cancellationMarker =
+                    SeatReservation.builder()
+                            .bookingId(bookingId)
+                            .flightId(flightId)
+                            .seatCount(0)
+                            .unitPrice(BigDecimal.ZERO)
+                            .status(ReservationStatus.RELEASED)
+                            .createdAt(now)
+                            .releasedAt(now)
+                            .build();
+
+            try {
+                return toResponse(
+                        reservationRepository.saveAndFlush(
+                                cancellationMarker
+                        )
+                );
+            } catch (DataIntegrityViolationException exception) {
+
+                if (exception.getCause() instanceof
+                        org.hibernate.exception.ConstraintViolationException c
+                        && "uk_seat_reservations_booking_id"
+                        .equals(c.getConstraintName())) {
+
+                    throw new ResponseStatusException(
+                            HttpStatus.CONFLICT,
+                            "Booking ID is already associated with a reservation"
+                    );
+                }
+
+                throw exception;
+            }
+        }
+
+        SeatReservation reservation = existingReservation.get();
 
         if (!reservation.getFlightId().equals(flightId)) {
 
