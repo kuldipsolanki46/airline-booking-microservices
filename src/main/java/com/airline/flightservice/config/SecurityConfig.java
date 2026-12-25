@@ -104,8 +104,8 @@ public class SecurityConfig {
                                 HttpMethod.GET,
                                 "/",
                                 "/index.html",
-                                "/style.css",
-                                "/app.js"
+                                "/assets/**",
+                                "/favicon.io"
                         ).permitAll()
 
                         .requestMatchers(
