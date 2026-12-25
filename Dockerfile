@@ -14,11 +14,11 @@ COPY legacy-monolith/pom.xml legacy-monolith/pom.xml
 
 RUN chmod +x mvnw
 
-RUN ./mvnw -B -pl legacy-monolith -am dependency:go-offline
+RUN ./mvnw -B -f legacy-monolith/pom.xml dependency:go-offline
 
 COPY legacy-monolith/src/ legacy-monolith/src/
 
-RUN ./mvnw -B -pl legacy-monolith -am clean package -DskipTests
+RUN ./mvnw -B -f legacy-monolith/pom.xml clean package -DskipTests
 
 
 # ==========================

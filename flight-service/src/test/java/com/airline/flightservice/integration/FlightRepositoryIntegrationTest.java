@@ -23,9 +23,13 @@ import static org.junit.jupiter.api.Assertions.*;
 // Keep @SpringBootTest so this remains compatible with the dependencies in your ZIP.
 // Once you confirm spring-boot-starter-data-jpa-test is present, @DataJpaTest is
 // a faster alternative for repository-only tests.
-@SpringBootTest
+@SpringBootTest(properties = {
+        "app.internal.booking-password=integration-test-only-password",
+        "spring.cloud.config.enabled=false",
+        "eureka.client.enabled=false"
+})
 @Testcontainers
-@Transactional // Roll back each test, including database constraint tests.
+@Transactional
 @ActiveProfiles("test")
 class FlightRepositoryIntegrationTest {
 

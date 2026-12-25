@@ -355,8 +355,6 @@ services:
 
       AUTH_JWKS_URI: http://auth-service:8081/.well-known/jwks.json
 
-      FLIGHT_SERVICE_URL: http://flight-service:8082
-
       INTERNAL_BOOKING_PASSWORD: ${INTERNAL_BOOKING_PASSWORD:?Required}
 
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092

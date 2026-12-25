@@ -70,7 +70,6 @@ app:
     jwk-set-uri: ${AUTH_JWKS_URI:http://localhost:8081/.well-known/jwks.json}
 
   flight-service:
-#    base-url: ${FLIGHT_SERVICE_URL:http://localhost:8082}
     internal-password: ${INTERNAL_BOOKING_PASSWORD}
 
   outbox:
