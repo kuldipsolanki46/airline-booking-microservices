@@ -19,3 +19,28 @@ build/
 
 README.md
 HELP.md
+
+**/target/
+**/keys/
+**/*.pem
+**/*.key
+**/.env
+**/.env.*
+
+auth-service/config/
+flight-service/config/
+booking-service/config/
+notification-service/config/
+
+.env.microservices
+auth-service/keys/
+
+# React / Node.js
+**/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/coverage/
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+npm-debug.log*

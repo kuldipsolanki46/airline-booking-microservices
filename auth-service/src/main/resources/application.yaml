@@ -1,0 +1,78 @@
+spring:
+  application:
+    name: auth-service
+
+  datasource:
+    url: ${AUTH_DB_URL:jdbc:postgresql://localhost:5432/auth_db}
+    username: ${AUTH_DB_USERNAME:auth_user}
+    password: ${AUTH_DB_PASSWORD}
+
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+      connection-timeout: 10000
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    open-in-view: false
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    validate-on-migrate: true
+    baseline-on-migrate: false
+
+  config:
+    import: "optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}"
+
+server:
+  port: ${AUTH_PORT:8081}
+  shutdown: graceful
+
+  error:
+    include-stacktrace: never
+    include-message: never
+
+
+app:
+  jwt:
+    issuer: airline-auth-service
+    audience: airline-api
+    key-id: aero-key-1
+
+    private-key: ${AUTH_PRIVATE_KEY}
+    public-key: ${AUTH_PUBLIC_KEY}
+
+    access-token-expiration: 900
+    refresh-token-expiration: 604800
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+
+eureka:
+  client:
+    register-with-eureka: true
+    fetch-registry: true
+
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+
+  instance:
+    hostname: ${SERVICE_HOST:127.0.0.1}
+    prefer-ip-address: false
+
+    instance-id: ${spring.application.name}:${server.port}
+
+    health-check-url-path: /actuator/health
+    status-page-url-path: /actuator/info

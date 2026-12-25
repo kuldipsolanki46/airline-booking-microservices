@@ -1,0 +1,28 @@
+server:
+  port: ${CONFIG_PORT:8888}
+  address: ${CONFIG_BIND_ADDRESS:127.0.0.1}
+  shutdown: graceful
+
+spring:
+  application:
+    name: config-server
+
+  profiles:
+    active: native
+
+  cloud:
+    config:
+      server:
+        native:
+          search-locations: ${CONFIG_REPO_LOCATION:classpath:/config-repo/}
+          add-label-locations: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+  endpoint:
+    health:
+      show-details: never

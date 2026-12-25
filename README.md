@@ -1,258 +1,325 @@
-# AERO — Airline Booking System
+# AERO — Airline Booking Platform
 
-![Java 21](https://img.shields.io/badge/Java-21-orange) ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.2-6DB33F) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1) ![Docker](https://img.shields.io/badge/Docker-2496ED) ![Deployment](https://img.shields.io/badge/Deployment-Render%20%2B%20Neon-blue)
+[![CI](https://github.com/kuldipsolanki46/airline-booking-microservices/actions/workflows/ci.yaml/badge.svg?branch=feature%2Fmicroservices-foundation)](https://github.com/kuldipsolanki46/airline-booking-microservices/actions/workflows/ci.yaml)
+![Java 21](https://img.shields.io/badge/Java-21-orange)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.2-6DB33F)
+![React](https://img.shields.io/badge/React-19-61DAFB)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1)
+![Kafka](https://img.shields.io/badge/Kafka-4.1.2-231F20)
+![Redis](https://img.shields.io/badge/Redis-7-DC382D)
+![Kubernetes](https://img.shields.io/badge/Kubernetes-kind-326CE5)
 
-A full-stack airline reservation application built with Java 21, Spring Boot and PostgreSQL, featuring JWT authentication, role-based authorization, transactional seat reservations and concurrency-safe inventory management.
+A full-stack airline reservation platform built to demonstrate **concurrency-safe inventory management, distributed booking workflows, reliable event delivery and containerized microservices**.
 
-## Live demo
+AERO evolved from a transactional Spring Boot monolith into seven independently deployable Spring services, backed by service-owned PostgreSQL databases, Redis, Kafka and a React frontend.
 
-**[Explore AERO](https://aero-airline-booking.onrender.com/)** · [Health endpoint](https://aero-airline-booking.onrender.com/actuator/health)
+## Live demo and project status
 
-- Browse available flights without signing in.
-- Register a customer account to reserve seats and manage bookings.
-- Administrators can manage flights and view reservations.
+**[Open AERO live demo](https://aero-airline-booking.onrender.com/)** · [Health endpoint](https://aero-airline-booking.onrender.com/actuator/health)
 
-The application is hosted on Render using Docker, with Neon as the managed PostgreSQL database. The free hosting instance may take time to wake up after inactivity. Flight listings and reservations are demonstration data, not real airline tickets. No payments are collected.
+| Edition | Status |
+|---|---|
+| Monolith (`monolith-v1`) | Deployed on Render with Neon PostgreSQL |
+| Microservices (`feature/microservices-foundation`) | Implemented; validated locally with Docker Compose and kind Kubernetes |
+| Public microservices deployment | Not yet deployed |
 
-**Current milestone:** deployed full-stack monolith. The `monolith-v1` branch is used for the live deployment; microservices extraction is planned, not yet implemented.
+The hosted monolith demonstrates the original booking workflow. The latest React interface and distributed architecture are available by running the microservices edition locally. The hosted free instance may take time to wake up. All flights and tickets are demonstration data; there is no payment processing.
 
 ## Features
 
-- Flight CRUD, route search, availability search, pagination and sorting.
-- User registration, BCrypt password hashing, JWT access tokens and refresh-token rotation.
-- Role-based access control with separate USER and ADMIN permissions.
-- Seat reservations and cancellation with atomic inventory updates.
-- Pessimistic database locking to protect against overbooking.
-- User-scoped idempotency keys and database uniqueness constraints.
-- Booking ownership checks, historical price snapshots and booking-history protection for flight deletion and route/schedule changes.
-- Flyway migrations, DTO validation and centralized exception handling.
-- Responsive browser interface for flight search, authentication, reservations and administration.
-- Multi-stage Docker build, local Docker Compose environment and cloud deployment with health checks.
+- Search flights by route, browse inventory and paginate flight listings.
+- Register, sign in, refresh access tokens and manage personal bookings.
+- Administrator flight creation, modification and deletion with booking-history protection.
+- Concurrency-safe seat reservation and release using database row locks.
+- User-scoped idempotency keys and durable reservation identifiers.
+- Persisted booking and cancellation intents with automatic reconciliation.
+- Reliable publishing of booking events using the transactional outbox pattern.
+- Kafka consumer deduplication and dead-letter topic.
+- Redis cache-aside for flight details with post-commit eviction and database fallback.
+- React frontend, API Gateway, service discovery and centralized configuration.
+- Docker Compose, local Kubernetes manifests and GitHub Actions CI.
+
+## System architecture
+
+```mermaid
+flowchart TB
+    Client["React Web Client"] --> Gateway["Spring Cloud API Gateway"]
+    Gateway --> Auth["Auth Service"]
+    Gateway --> Flight["Flight Service"]
+    Gateway --> Booking["Booking Service"]
+    Booking -->|"Internal REST: reserve / release"| Flight
+    Auth --> AuthDB[("auth_db")]
+    Flight --> FlightDB[("flight_db")]
+    Flight --> Redis[("Redis")]
+    Booking --> BookingDB[("booking_db + outbox")]
+    BookingDB --> Publisher["Outbox Publisher"]
+    Publisher --> Kafka["Kafka: booking.events.v1"]
+    Kafka --> Notification["Notification Service"]
+    Notification --> NotificationDB[("notification_db")]
+    Kafka -. "Failed messages" .-> DLT["booking.events.v1.DLT"]
+    Auth -. "JWKS" .-> Flight
+    Auth -. "JWKS" .-> Booking
+    Discovery["Eureka Discovery Server"] -.-> Gateway
+    Discovery -.-> Booking
+    Discovery -.-> Flight
+    Discovery -.-> Auth
+    Config["Spring Cloud Config Server"] -.-> Gateway
+    Config -.-> Auth
+    Config -.-> Flight
+    Config -.-> Booking
+    Config -.-> Notification
+```
+
+Only the gateway is required by the browser. The four domain services own their data. For local development, four separate databases and database users share one PostgreSQL server; services do not join or directly modify another service's database.
+
+### Services
+
+| Module | Port | Responsibility |
+|---|---:|---|
+| `api-gateway` | 8080 | React static assets, public API routing and service discovery |
+| `auth-service` | 8081 | Identity, BCrypt password hashing, RS256 JWT, refresh tokens and JWKS |
+| `flight-service` | 8082 | Flight inventory, availability, row locking and seat reservations |
+| `booking-service` | 8083 | Booking state machine, cancellation, reconciliation and transactional outbox |
+| `notification-service` | 8084 | Kafka event consumption and durable notification records |
+| `discovery-server` | 8761 | Eureka service registry |
+| `config-server` | 8888 | Centralized non-secret configuration |
 
 ## Technology stack
 
-| Layer | Technology |
+| Layer | Technologies |
 |---|---|
-| Language | Java 21 |
-| Framework | Spring Boot 4.1.2, Spring MVC |
-| Security | Spring Security, OAuth2 Resource Server, HS256 JWT, BCrypt |
-| Persistence | Spring Data JPA, Hibernate, PostgreSQL |
-| Migrations | Flyway |
-| Frontend | HTML, CSS, JavaScript |
-| Build | Maven Wrapper |
-| Containerization | Docker, Docker Compose |
-| Hosting | Render (application), Neon (PostgreSQL) |
-| Monitoring | Spring Boot Actuator |
-| Testing | JUnit, Mockito, MockMvc, Testcontainers, Java HttpClient |
+| Application | Java 21, Spring Boot, Spring MVC, Spring Data JPA, Hibernate |
+| Distributed systems | Spring Cloud Gateway (WebFlux), Eureka, Spring Cloud Config, Resilience4j |
+| Security | Spring Security, OAuth2 Resource Server, RS256 JWT/JWKS, BCrypt |
+| Storage | PostgreSQL, Flyway migrations, Redis |
+| Messaging | Apache Kafka (KRaft), transactional outbox, dead-letter topic |
+| Frontend | React 19, Vite, CSS, Fetch API |
+| Testing | JUnit 5, Mockito, MockMvc, Testcontainers |
+| Infrastructure | Docker, Docker Compose, Kubernetes (kind), Actuator |
+| CI | GitHub Actions, Maven Wrapper, npm |
 
-## Architecture
+## Engineering design
 
-```mermaid
-flowchart TD
-    C[Browser / HTTP client] --> S[Spring Security / JWT]
-    S --> A[Auth controller]
-    S --> F[Flight controller]
-    S --> B[Booking and admin controllers]
-    A --> AS[Auth and refresh token services]
-    F --> FS[Flight service]
-    B --> BS[Booking service]
-    AS --> R[Spring Data JPA repositories]
-    FS --> R
-    BS --> R
-    R --> DB[(PostgreSQL)]
-```
-
-All components currently run in one process and share one database. This allows booking and inventory updates to participate in the same local transaction.
-
-### Cloud deployment architecture
+### 1. Booking consistency and concurrency
 
 ```mermaid
-flowchart LR
-    G[GitHub: monolith-v1] -->|Auto-deploy on commit| R
-    U[Browser] -->|HTTPS| R[Render Docker container]
-    subgraph App[Spring Boot application]
-        UI[Static HTML / CSS / JS] --> API[REST API]
-        API --> JPA[Spring Data JPA]
-    end
-    R --> UI
-    R --> API
-    JPA -->|TLS JDBC| N[(Neon PostgreSQL)]
+sequenceDiagram
+    participant U as Client
+    participant B as Booking Service
+    participant BD as Booking DB
+    participant F as Flight Service
+    participant FD as Flight DB
+    participant K as Kafka
+    participant N as Notification Service
+    U->>B: POST booking (Idempotency-Key)
+    B->>BD: Persist PENDING intent
+    B->>F: Reserve seats (booking UUID)
+    F->>FD: Lock flight, check capacity, persist reservation
+    FD-->>F: Commit
+    F-->>B: Reservation and price snapshot
+    B->>BD: CONFIRMED + outbox event in one transaction
+    B-->>U: Confirmed booking
+    B->>K: Publish persisted event asynchronously
+    K->>N: BOOKING_CONFIRMED
+    N->>N: Persist notification once per event ID
 ```
 
-Render builds the repository Dockerfile and starts the packaged JAR. The frontend is served from the same Spring Boot application. Docker Compose is used locally, not by the cloud deployment. Neon persists data independently of application container restarts. Flyway applies pending migrations at startup.
+Concurrent requests for a flight acquire a pessimistic database row lock before checking or mutating its available seats. The reservation record and inventory adjustment commit together. A repeated reservation request with the same booking UUID cannot deduct the seats twice.
 
-## Database model
+Booking and flight services have separate transactions. The booking service therefore persists the intent before calling the flight service. Timeouts do not prove that the flight service failed to commit; such requests remain pending and are retried through reconciliation. Cancellation uses a durable release marker so a delayed reservation cannot recreate a cancelled reservation.
+
+### 2. Booking lifecycle
 
 ```mermaid
-erDiagram
-    USERS ||--o{ REFRESH_TOKENS : owns
-    USERS ||--o{ BOOKINGS : makes
-    FLIGHTS ||--o{ BOOKINGS : receives
-    USERS {
-        bigint id PK
-        string email UK
-        string password
-        string role
-        boolean enabled
-    }
-    FLIGHTS {
-        bigint id PK
-        string flight_number UK
-        int total_seats
-        int available_seats
-        decimal price
-        bigint version
-    }
-    BOOKINGS {
-        bigint id PK
-        bigint user_id FK
-        bigint flight_id FK
-        int seat_count
-        decimal unit_price
-        decimal total_price
-        string status
-        string idempotency_key
-    }
-    REFRESH_TOKENS {
-        bigint id PK
-        bigint user_id FK
-        string token_hash UK
-        timestamp expires_at
-        timestamp revoked_at
-    }
+stateDiagram-v2
+    [*] --> PENDING
+    PENDING --> CONFIRMED: Reservation verified
+    PENDING --> REJECTED: Safe rejection
+    PENDING --> CANCEL_PENDING: Cancellation requested
+    CONFIRMED --> CANCEL_PENDING: Cancellation requested
+    CANCEL_PENDING --> CANCELLED: Release verified
 ```
 
-The schema is managed through eight Flyway migrations (V1–V8). Hibernate validates the schema rather than creating it. V6 is a retained empty historical migration; V7 creates the refresh-token table. Do not modify applied migrations.
+Pending creation and cancellation responses use HTTP 202. Confirmed creations and completed cancellations use HTTP 200. Definitive rejected creations use HTTP 409. The React interface polls pending bookings.
 
-## Getting started with Docker (recommended)
+### 3. Event delivery
 
-Prerequisites: Git, Docker Engine with Compose v2, Bash and OpenSSL.
+Booking status changes and outbox inserts occur within the same PostgreSQL transaction. A scheduled publisher selects unpublished outbox rows using `FOR UPDATE SKIP LOCKED`, publishes to Kafka with the booking UUID as the message key, and records publication after broker acknowledgement.
+
+The resulting delivery model is **at least once**, not globally exactly once: a process can crash after Kafka acknowledges a message but before PostgreSQL records publication. Notification records have unique event IDs and insert using `ON CONFLICT DO NOTHING`. The consumer therefore tolerates redelivery; invalid messages can be sent to the dead-letter topic.
+
+Topics:
+- `booking.events.v1`
+- `booking.events.v1.DLT`
+
+Notifications are stored in the notification database; this edition does not send actual emails or SMS.
+
+### 4. Caching and resilience
+
+- Flight-detail reads use Redis cache-aside with a configurable TTL.
+- Inventory-related writes evict affected cache entries after successful transaction commit.
+- Redis failures fall back to PostgreSQL. Cached availability can be briefly stale, but booking validation always uses the authoritative database under a lock.
+- Booking-to-flight REST calls use bounded timeouts and a circuit breaker. Pending workflows are reconciled rather than translated into unsafe successes or failures.
+
+### 5. Authentication and authorization
+
+The authentication service signs JWTs with an RSA private key. Resource services validate token signatures using the public JWKS endpoint, plus issuer and audience checks. USER and ADMIN roles restrict operations; booking ownership is checked using the authenticated user ID. Public registration always assigns USER. Refresh tokens are hashed before storage and rotate on use.
+
+The booking service uses a separate internal credential for inventory reservation endpoints. The gateway exposes public APIs only, not internal inventory endpoints. Local secrets and RSA keys are generated outside version control. The React app keeps tokens in memory, so a page reload requires signing in again.
+
+## Quick start — Docker Compose
+
+Requirements: Git, Docker Engine with Compose v2, Bash and OpenSSL. A machine with at least 8 GB RAM is recommended; avoid running Compose and kind deployments simultaneously on a resource-constrained laptop.
 
 ```bash
 git clone https://github.com/kuldipsolanki46/airline-booking-microservices.git
 cd airline-booking-microservices
-git switch monolith-v1
+git switch feature/microservices-foundation
+
+bash scripts/setup-microservices.sh
+
+docker compose --env-file .env.microservices \
+    -f compose.microservices.yaml up -d --build
 ```
 
-Create a local secret file once (do not overwrite an existing file):
+The setup script generates database passwords, the internal service credential and RSA key pair. It preserves existing credentials. Do not commit the generated `.env.microservices` or private key files.
+
+PostgreSQL initializes the four service databases, Flyway applies each service's migrations, and the Kafka initialization job creates the topics. Wait for services to become healthy and register with Eureka.
 
 ```bash
-if [ ! -e .env.docker ]; then
-  (umask 077
-   printf 'DB_PASSWORD=%s\n' "$(openssl rand -hex 24)"
-   printf 'JWT_SECRET=%s\n' "$(openssl rand -base64 32)"
-  ) > .env.docker
-fi
+docker compose --env-file .env.microservices \
+    -f compose.microservices.yaml ps
 
-docker compose --env-file .env.docker up -d --build
-curl http://localhost:8080/actuator/health
+curl -fsS http://localhost:8080/actuator/health
+curl -fsS http://localhost:8080/api/v1/flights
 ```
 
-Open http://localhost:8080. The application binds to localhost; PostgreSQL is reachable through the internal Compose network. The named volume preserves database data across container recreation.
+Open **http://localhost:8080**. The initial database is empty: register an account, promote a dedicated local test user to administrator, and create flights before making bookings.
+
+### Create a local demo administrator
+
+Register the intended admin through the UI first. Run this only against your own local demo database:
 
 ```bash
-docker compose --env-file .env.docker ps
-docker compose --env-file .env.docker logs -f airline-app
-docker compose --env-file .env.docker down
+docker compose --env-file .env.microservices \
+    -f compose.microservices.yaml exec postgres \
+    psql -U postgres -d auth_db \
+    -c "UPDATE users SET role='ADMIN' WHERE email='admin@example.com';"
 ```
 
-Do not use `down -v` unless you intentionally want to delete the local database volume. Stop any other application occupying port 8080 before starting Compose.
+Sign out and sign back in to obtain a token with the new role. Create future-dated flights in the admin dashboard, then use a separate customer account to reserve seats.
 
-To create a local administrator, register through the UI, then run:
+### Stop the stack
 
 ```bash
-docker compose --env-file .env.docker exec postgres psql -U airline_user -d airline_flight_db
+docker compose --env-file .env.microservices \
+    -f compose.microservices.yaml down
 ```
 
-```sql
-UPDATE users SET role = 'ADMIN' WHERE email = 'your-registered-email@example.com';
-```
+Named volumes preserve PostgreSQL and Kafka data. Do not add `-v` unless you intentionally want to delete local data.
 
-Log out and log back in to obtain updated role claims. Use your own email and never publish administrator credentials.
+## Kubernetes — kind local deployment
 
-## Getting started without Docker
+Requirements: Docker, kind, kubectl, Python 3, Bash and OpenSSL. Use a dedicated local cluster. Stop the Compose stack before running the Kubernetes workload if memory or port conflicts are a concern.
 
-### Prerequisites
-
-- JDK 21, PostgreSQL (14 or later recommended), Bash and OpenSSL.
-- Docker running for integration tests.
-- curl and jq for the optional API walkthrough.
-
-### 1. Create the local database
-
-On Linux with a local PostgreSQL installation:
+Build images and generate local credentials:
 
 ```bash
-sudo -u postgres psql
+bash scripts/setup-microservices.sh
+
+docker compose --env-file .env.microservices \
+    -f compose.microservices.yaml build
+
+docker pull postgres:16-alpine
+docker pull redis:7-alpine
+docker pull apache/kafka:4.1.2
+
+kind create cluster --name aero
+kubectl apply -f k8s/namespace.yaml
 ```
 
-```sql
-CREATE ROLE airline_user LOGIN;
-\password airline_user
-CREATE DATABASE airline_flight_db OWNER airline_user;
-\q
-```
-
-Skip creation if the role and database already exist. Use a dedicated development database.
-
-### 2. Configure environment variables
-
-From the repository root:
+If a cluster named `aero` already exists, reuse it and skip creation. Confirm `kubectl config current-context` is `kind-aero` before applying manifests.
 
 ```bash
-cp .env.example .env
-chmod 600 .env
-openssl rand -base64 32
+kubectl -n aero create secret generic aero-credentials \
+    --from-env-file=.env.microservices \
+    --dry-run=client -o yaml | kubectl apply --server-side -f -
+
+kubectl -n aero create secret generic auth-rsa-keys \
+    --from-file=private.pem=auth-service/keys/docker/private.pem \
+    --from-file=public.pem=auth-service/keys/docker/public.pem \
+    --dry-run=client -o yaml | kubectl apply --server-side -f -
+
+kubectl -n aero create configmap postgres-init \
+    --from-file=01-init.sh=docker/postgres/init-microservices.sh \
+    --dry-run=client -o yaml | kubectl apply -f -
+
+kind load docker-image postgres:16-alpine redis:7-alpine \
+    apache/kafka:4.1.2 --name aero
+
+for service in config-server discovery-server auth-service flight-service \
+    booking-service notification-service api-gateway; do
+    kind load docker-image "aero-microservices-${service}:latest" --name aero
+done
 ```
 
-Edit `.env` and set the actual database password and the generated JWT secret. Because `run.sh` sources this file as Bash, quote values containing shell metacharacters appropriately. Keep the same secret across local restarts. Never commit `.env` or real credentials.
-
-| Variable | Default / purpose |
-|---|---|
-| `DB_URL` | `jdbc:postgresql://localhost:5432/airline_flight_db` |
-| `DB_USERNAME` | `airline_user` |
-| `DB_PASSWORD` | Required database password |
-| `JWT_SECRET` | Required Base64-encoded secret of at least 32 decoded bytes |
-| `SERVER_PORT` | `8080` |
-
-### 3. Start the application
+Deploy infrastructure and initialize topics:
 
 ```bash
-chmod +x mvnw run.sh
-./run.sh
+kubectl apply -f k8s/infrastructure.yaml
+kubectl -n aero rollout status statefulset/postgres --timeout=180s
+kubectl -n aero rollout status statefulset/kafka --timeout=180s
+kubectl -n aero rollout status deployment/redis --timeout=180s
+
+kubectl apply -f k8s/kafka-topics.yaml
+kubectl -n aero wait --for=condition=complete job/kafka-topics-init --timeout=300s
 ```
 
-Flyway applies pending migrations automatically. The API is available at `http://localhost:8080/api/v1` by default.
+Deploy the application:
 
-## Cloud deployment configuration
+```bash
+kubectl apply -f k8s/config-server.yaml
+kubectl -n aero rollout status deployment/config-server --timeout=180s
 
-The deployed service uses the Docker runtime, `monolith-v1` branch, repository root as build context, `./Dockerfile`, and `/actuator/health` as the health check path. Render provides the runtime `PORT`. Create a Neon database and configure these environment variables in Render:
+python3 k8s/generate-apps.py > k8s/applications.json
+kubectl apply -f k8s/applications.json
 
-| Variable | Example / purpose |
-|---|---|
-| `DB_URL` | `jdbc:postgresql://YOUR_NEON_HOST/airline_flight_db?sslmode=require&channelBinding=require` |
-| `DB_USERNAME` | Neon database role |
-| `DB_PASSWORD` | Neon database password |
-| `JWT_SECRET` | Fresh secret generated with `openssl rand -base64 32` |
-| `DB_POOL_SIZE` | `3` |
-| `SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE` | `0` |
-| `JAVA_TOOL_OPTIONS` | `-Xms64m -Xmx256m -XX:+ExitOnOutOfMemoryError` |
-| `SERVER_TOMCAT_THREADS_MAX` | `30` |
-| `SERVER_TOMCAT_THREADS_MIN_SPARE` | `2` |
+kubectl -n aero get pods
+kubectl -n aero get pvc
+kubectl -n aero rollout status deployment/api-gateway --timeout=180s
+kubectl -n aero port-forward svc/api-gateway 8080:8080
+```
 
-These memory settings are initial values for a 512 MB instance, not performance benchmarks. Keep cloud credentials separate from local credentials. Do not commit secret files. The cloud database starts independently of local data; register and promote a private admin through the Neon SQL editor, then add demonstration flights. Automatic deployment is enabled on commits to the deployment branch; automated test gating is planned.
+Visit http://localhost:8080. Initial requests may return HTTP 503 until Eureka registration and discovery converge. PostgreSQL and Kafka run as StatefulSets with persistent volume claims; Redis and the applications run as Deployments. Use the generated application manifest rather than applying both it and individual service manifests.
 
-## REST API reference
+For an administrator in the Kubernetes demo, register via the UI and run:
 
-All paths below are relative to `/api/v1`. Protected endpoints require `Authorization: Bearer <accessToken>`.
+```bash
+kubectl exec -n aero postgres-0 -- psql -U postgres -d auth_db \
+    -c "UPDATE users SET role='ADMIN' WHERE email='admin@example.com';"
+```
 
-| Method | Path | Access |
+Verify the notification pipeline after a customer booking:
+
+```bash
+kubectl exec -n aero postgres-0 -- psql -U postgres -d notification_db \
+    -P pager=off \
+    -c "SELECT booking_id, event_type, message FROM notifications ORDER BY created_at DESC;"
+```
+
+Kubernetes validation performed locally includes pod replacement, manual Flight Service scaling from one to two replicas, persistent volume binding, and an end-to-end booking confirmation persisted by the notification service. This is a local demonstration, not proof of a production high-availability deployment.
+
+## API reference
+
+All public paths are relative to the API Gateway at `http://localhost:8080/api/v1`.
+
+| Method | Endpoint | Authorization |
 |---|---|---|
 | POST | `/auth/register` | Public |
 | POST | `/auth/login` | Public |
 | POST | `/auth/refresh` | Refresh token |
 | POST | `/auth/logout` | Refresh token |
-| GET | `/auth/me` | Authenticated |
+| GET | `/auth/me` | Bearer token |
 | GET | `/flights` | Public |
 | GET | `/flights/{id}` | Public |
 | GET | `/flights/search?source=Delhi&destination=Mumbai` | Public |
@@ -261,179 +328,93 @@ All paths below are relative to `/api/v1`. Protected endpoints require `Authoriz
 | POST | `/flights` | ADMIN |
 | PUT | `/flights/{id}` | ADMIN |
 | DELETE | `/flights/{id}` | ADMIN |
-| POST | `/bookings` | USER |
-| GET | `/bookings` | USER, own records |
-| GET | `/bookings/{bookingId}` | USER, owner only |
-| POST | `/bookings/{bookingId}/cancel` | USER, owner only |
-| GET | `/admin/bookings` | ADMIN |
+| POST | `/bookings` | Authenticated USER/ADMIN |
+| GET | `/bookings` | Own bookings |
+| GET | `/bookings/{id}` | Owner |
+| DELETE | `/bookings/{id}` | Owner |
 
-Flight listing supports `page`, `size`, `sortBy` and `sortDir`. Booking lists support `page` and `size`.
+Flight listings support `page`, `size`, `sortBy` and `sortDir`. Booking creation requires an `Idempotency-Key` UUID header and a body such as `{"flightId":1,"seatCount":2}`. Reuse the same key and request body for retries of the same operation. Use a new key for a different booking. Internal reservation and release endpoints are intentionally not listed as public APIs.
 
-## API walkthrough
+## Frontend development
 
-Run against a fresh local development database. Example credentials are for local testing only.
+The production React build is served as static HTML, JS and CSS by the API Gateway. There is no separate Node.js runtime container.
 
-```bash
-BASE=http://localhost:8080/api/v1
-curl -fsS -X POST "$BASE/auth/register" \
-  -H 'Content-Type: application/json' \
-  -d '{"name":"Demo User","email":"demo@example.com","password":"DemoPassword123!"}'
-
-curl -fsS -X POST "$BASE/auth/register" \
-  -H 'Content-Type: application/json' \
-  -d '{"name":"Demo Admin","email":"admin@example.com","password":"DemoAdmin123!"}'
-```
-
-Registration always creates a USER. For local development only, promote the demo administrator using the database owner:
+For development, run the gateway on port 8080 and use Node.js 22:
 
 ```bash
-psql -h localhost -U airline_user -d airline_flight_db -W \
-  -c "UPDATE users SET role='ADMIN' WHERE email='admin@example.com';"
+cd frontend
+npm ci
+npm run dev
 ```
 
-Obtain tokens after the role update:
+Open http://localhost:5173. Vite proxies API requests to the gateway.
+
+To rebuild production assets after editing React:
 
 ```bash
-USER_TOKEN=$(curl -fsS -X POST "$BASE/auth/login" \
-  -H 'Content-Type: application/json' \
-  -d '{"email":"demo@example.com","password":"DemoPassword123!"}' | jq -er .accessToken)
-ADMIN_TOKEN=$(curl -fsS -X POST "$BASE/auth/login" \
-  -H 'Content-Type: application/json' \
-  -d '{"email":"admin@example.com","password":"DemoAdmin123!"}' | jq -er .accessToken)
+cd frontend
+npm ci
+npm run build
+cd ..
 ```
 
-Create a future flight (GNU date on Linux):
+Replace the gateway's generated asset directory and copy the new build:
 
 ```bash
-DEPARTURE=$(date -d '+3 days' '+%Y-%m-%dT%H:%M:%S')
-ARRIVAL=$(date -d '+3 days +2 hours' '+%Y-%m-%dT%H:%M:%S')
-FLIGHT_ID=$(curl -fsS -X POST "$BASE/flights" \
-  -H "Authorization: Bearer $ADMIN_TOKEN" \
-  -H 'Content-Type: application/json' \
-  -d "{\"flightNumber\":\"DEMO$(date +%s)\",\"source\":\"Delhi\",\"destination\":\"Mumbai\",\"departure\":\"$DEPARTURE\",\"arrival\":\"$ARRIVAL\",\"totalSeats\":5,\"price\":5000.00}" | jq -er .id)
+rm -rf api-gateway/src/main/resources/static/assets
+cp -a frontend/dist/. api-gateway/src/main/resources/static/
 ```
 
-Book two seats and retry with the same key:
+Rebuild the gateway image afterward. The committed frontend build must match the source; frontend CI detects drift. Do not commit `node_modules/` or `frontend/dist/`. The source and generated gateway assets are committed.
+
+## Tests and CI
+
+Run the Java suite with Java 21 and a working Docker engine (Testcontainers):
 
 ```bash
-KEY=$(cat /proc/sys/kernel/random/uuid)
-PAYLOAD="{\"flightId\":$FLIGHT_ID,\"seatCount\":2}"
-BOOKING_ID=$(curl -fsS -X POST "$BASE/bookings" \
-  -H "Authorization: Bearer $USER_TOKEN" \
-  -H "Idempotency-Key: $KEY" \
-  -H 'Content-Type: application/json' \
-  -d "$PAYLOAD" | jq -er .id)
-
-curl -i -X POST "$BASE/bookings" \
-  -H "Authorization: Bearer $USER_TOKEN" \
-  -H "Idempotency-Key: $KEY" \
-  -H 'Content-Type: application/json' -d "$PAYLOAD"
-
-curl -fsS "$BASE/flights/$FLIGHT_ID/availableSeats"
-curl -fsS -X POST "$BASE/bookings/$BOOKING_ID/cancel" \
-  -H "Authorization: Bearer $USER_TOKEN"
+./mvnw -B -ntp clean verify \
+    -Dspring.cloud.config.enabled=false \
+    -Deureka.client.enabled=false
 ```
 
-Expected behavior: the initial booking returns 201, the identical retry returns 200 with the same booking ID, available seats decrease from five to three only once, and cancellation restores five seats.
+The repository contains unit and integration coverage for authentication, flight controllers and persistence, seat reservations, booking cancellation and the flight-call circuit breaker, plus the legacy monolith tests.
 
-## Booking consistency and concurrency
+GitHub Actions runs the Maven verification workflow, uploads test reports, and builds the React frontend to verify the generated gateway assets. See the [CI runs](https://github.com/kuldipsolanki46/airline-booking-microservices/actions) for the latest status.
 
-Creation locks the user row, checks the user-scoped idempotency key, locks the flight row, validates availability and departure, deducts seats and persists the booking in one transaction. Cancellation locks the user, booking and flight, restores inventory once and marks the booking CANCELLED. Administrative flight updates and deletion acquire the same flight lock.
-
-The inventory invariant is:
-
-```text
-totalSeats = availableSeats + sum(seatCount of CONFIRMED bookings)
-```
-
-PostgreSQL constraints protect seat bounds, unique flight numbers, booking price consistency, foreign keys and cancellation state. Pessimistic locking serializes conflicting updates; consistent lock ordering reduces deadlock risk but does not eliminate it universally.
-
-### Idempotency contract
-
-| Request | Result |
-|---|---|
-| New valid key | 201, new booking |
-| Same user, key and payload | 200, existing booking |
-| Same user and key, different payload | 409 |
-| Different users, same key | Independent requests |
-| Retry after cancellation | Existing cancelled booking |
-
-Keys contain 1–100 ASCII letters, digits, underscores or hyphens. Each booking reserves 1–9 seats. Prices are calculated on the server and stored as snapshots. Cancellation is permitted before departure; repeated cancellation does not restore inventory twice.
-
-## Security design
-
-- BCrypt with cost factor 12 for passwords.
-- Stateless bearer JWT authentication with 15-minute access tokens and issuer validation.
-- Opaque refresh tokens generated with SecureRandom, stored as SHA-256 hashes, rotated on refresh and valid for seven days from issuance.
-- Logout revokes the supplied refresh token; existing access tokens remain valid until expiration.
-- Ownership checks use authenticated user identity, not a client-supplied user ID.
-- USER and ADMIN roles are separate. Public registration cannot assign ADMIN privileges.
-
-## Testing
-
-```bash
-./mvnw clean test
-./mvnw test -Dtest=BookingIntegrationTest
-```
-
-Docker must be available for the PostgreSQL Testcontainers tests. Tests use isolated databases and the test profile rather than the local development database.
-
-| Test class | Test cases in source |
-|---|---:|
-| AuthIntegrationTest | 19 |
-| FlightRepositoryIntegrationTest | 7 |
-| FlightControllerTest | 8 |
-| FlightServiceTest | 15 |
-| FlightserviceApplicationTests | 1 |
-| BookingIntegrationTest | 30 |
-| **Total** | **80** |
-
-Coverage includes authentication, authorization, database constraints, flight operations, concurrent seat reservations, duplicate requests, cancellation, ownership, price snapshots and rollback of a flushed inventory mutation. The rollback test exercises the transaction mechanism directly, not fault injection inside booking creation. The counts describe tests present in source, not a certified passing build.
-
-## Repository structure
+## Repository layout
 
 ```text
 .
-├── Dockerfile
-├── compose.yaml
-├── .dockerignore
-├── README.md
-├── frontend/
-├── pom.xml
-├── mvnw
-├── run.sh
-├── .env.example
-├── src/main/java/com/airline/flightservice/
-│   ├── config/
-│   ├── controller/
-│   ├── dto/
-│   ├── entity/
-│   ├── exception/
-│   ├── repository/
-│   ├── security/
-│   └── service/
-├── src/main/resources/
-│   ├── application.yaml
-│   ├── static/
-│   └── db/migration/
-└── src/test/
+├── api-gateway/             # Public gateway and compiled React assets
+├── auth-service/            # Identity and tokens
+├── flight-service/          # Flight inventory and reservations
+├── booking-service/         # Booking lifecycle, reconciliation, outbox
+├── notification-service/    # Kafka consumer
+├── discovery-server/        # Eureka
+├── config-server/           # Spring Cloud Config
+├── frontend/                # React source and dependency lockfile
+├── legacy-monolith/          # Original Spring Boot application
+├── docker/postgres/         # Database initialization
+├── scripts/                 # Local secret and RSA setup
+├── k8s/                     # kind manifests and manifest generator
+├── compose.microservices.yaml
+├── Dockerfile.microservice
+├── .github/workflows/ci.yaml
+└── pom.xml                  # Multi-module Maven parent
 ```
 
-## Limitations and roadmap
+## Limitations and trade-offs
 
-The current system reserves seat quantities, not individual assigned seats, and confirms bookings without payment. Flight times use local date-time values; time-zone handling needs refinement. Flight numbers can currently be edited despite booking history. Production hardening also requires lock timeouts, rate limiting, stronger token lifecycle controls, stable pagination/error contracts, observability and deployment security.
-
-Planned milestones:
-
-- Extract independently deployable auth, flight and booking services with separate data ownership.
-- Introduce API Gateway, Eureka and centralized configuration.
-- Implement distributed reservation consistency, Kafka events and payment/notification workflows.
-- Add Redis caching, GitHub Actions and Kubernetes deployment.
-- Improve demo data maintenance, authentication abuse protection and monitoring.
-- Introduce stable pagination DTOs and automated deployment test gates.
-
-These are planned capabilities, not features of the current snapshot.
+- The public Render/Neon deployment is the monolith, not the microservices cluster.
+- The local Kafka broker, PostgreSQL instance and service replicas are not configured for production high availability.
+- Local service communication uses a private network with HTTP/basic service credentials; a public production deployment needs TLS, hardened secret management and network policies.
+- Cross-service operations are eventually consistent. Reconciliation and idempotency avoid unsafe retries but do not provide a distributed ACID transaction.
+- Outbox polling and cache TTL involve latency and throughput trade-offs. Redis is an optimization, not the source of truth.
+- Notification persistence is implemented; external email/SMS, payment processing, and real airline integrations are out of scope.
+- The architecture page describes system design rather than displaying live telemetry. CI is build/test automation, not automated cloud deployment.
 
 ## Author
 
-**Kuldip Solanki** — [GitHub](https://github.com/kuldipsolanki46)
+**Kuldip Solanki** — B.Tech Computer Science & Engineering, IIIT Vadodara.
+
+[GitHub profile](https://github.com/kuldipsolanki46) · [Project repository](https://github.com/kuldipsolanki46/airline-booking-microservices)

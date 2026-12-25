@@ -1,39 +1,39 @@
 
-# ==================== BUILD STAGE ====================
+# ==========================
+# Stage 1: Build application
+# ==========================
 
 FROM eclipse-temurin:21-jdk AS builder
 
 WORKDIR /app
 
-# Copy Maven wrapper and dependency configuration.
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
 
+COPY legacy-monolith/pom.xml legacy-monolith/pom.xml
+
 RUN chmod +x mvnw
 
-# Download Maven dependencies.
-RUN ./mvnw -B dependency:go-offline
+RUN ./mvnw -B -f legacy-monolith/pom.xml dependency:go-offline
 
-# Copy application source code.
-COPY src/ src/
+COPY legacy-monolith/src/ legacy-monolith/src/
 
-# Build the executable Spring Boot JAR.
-RUN ./mvnw -B clean package -DskipTests
+RUN ./mvnw -B -f legacy-monolith/pom.xml clean package -DskipTests
 
 
-# ==================== RUNTIME STAGE ====================
+# ==========================
+# Stage 2: Runtime image
+# ==========================
 
 FROM eclipse-temurin:21-jre
 
 WORKDIR /app
 
-# Create a non-root application user.
 RUN groupadd --system airline \
     && useradd --system --gid airline airline
 
-# Copy only the executable JAR from the build stage.
 COPY --from=builder --chown=airline:airline \
-    /app/target/flightservice-0.0.1-SNAPSHOT.jar \
+    /app/legacy-monolith/target/flightservice-0.0.1-SNAPSHOT.jar \
     /app/app.jar
 
 USER airline

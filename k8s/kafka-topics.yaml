@@ -1,0 +1,40 @@
+apiVersion: batch/v1
+kind: Job
+
+metadata:
+  name: kafka-topics-init
+  namespace: aero
+
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+
+  template:
+    spec:
+      restartPolicy: OnFailure
+
+      containers:
+        - name: kafka-topics-init
+          image: apache/kafka:4.1.2
+
+          env:
+            - name: KAFKA_HEAP_OPTS
+              value: "-Xms32m -Xmx128m"
+
+          command:
+            - /bin/bash
+            - -ec
+            - |
+              /opt/kafka/bin/kafka-topics.sh \
+                  --bootstrap-server kafka:9092 \
+                  --create --if-not-exists \
+                  --topic booking.events.v1 \
+                  --partitions 3 \
+                  --replication-factor 1
+
+              /opt/kafka/bin/kafka-topics.sh \
+                  --bootstrap-server kafka:9092 \
+                  --create --if-not-exists \
+                  --topic booking.events.v1.DLT \
+                  --partitions 3 \
+                  --replication-factor 1

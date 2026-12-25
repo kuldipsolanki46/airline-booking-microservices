@@ -1,0 +1,10 @@
+app:
+
+  booking:
+    reconciliation-delay-ms: 15000
+    reconciliation-initial-delay-ms: 10000
+
+  outbox:
+    publisher-enabled: true
+    poll-delay-ms: 5000
+    initial-delay-ms: 10000

@@ -8,4 +8,4 @@ set -a
 source .env
 set +a
 
-exec ./mvnw spring-boot:run
+exec ./mvnw -pl legacy-monolith spring-boot:run
