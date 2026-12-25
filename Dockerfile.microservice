@@ -1,0 +1,50 @@
+# ==========================
+# Build stage
+# ==========================
+
+FROM eclipse-temurin:21-jdk-jammy AS build
+
+WORKDIR /app
+
+ARG MODULE
+
+COPY .mvn/ .mvn/
+COPY mvnw pom.xml ./
+
+COPY ${MODULE}/pom.xml ${MODULE}/pom.xml
+
+RUN chmod +x mvnw
+
+RUN ./mvnw -B \
+    -f ${MODULE}/pom.xml \
+    dependency:go-offline
+
+COPY ${MODULE}/src/ ${MODULE}/src/
+
+RUN ./mvnw -B \
+    -f ${MODULE}/pom.xml \
+    clean package -DskipTests
+
+RUN cp ${MODULE}/target/*.jar /app/app.jar
+
+
+# ==========================
+# Runtime stage
+# ==========================
+
+FROM eclipse-temurin:21-jre-jammy
+
+WORKDIR /app
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN groupadd -g 10001 app \
+    && useradd -u 10001 -g app -M app
+
+COPY --from=build /app/app.jar /app/app.jar
+
+USER app
+
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

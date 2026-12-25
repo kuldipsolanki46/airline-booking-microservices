@@ -1,0 +1,458 @@
+name: aero-microservices
+
+x-app: &app
+  restart: unless-stopped
+  mem_limit: 640m
+
+x-app-env: &app-env
+  JAVA_TOOL_OPTIONS: "-Xms64m -Xmx224m -XX:ActiveProcessorCount=2 -Xss512k"
+  CONFIG_SERVER_URL: http://config-server:8888
+  EUREKA_URL: http://discovery-server:8761/eureka/
+
+x-healthcheck: &healthcheck
+  interval: 15s
+  timeout: 5s
+  retries: 20
+  start_period: 40s
+
+services:
+
+  # ==========================
+  # PostgreSQL
+  # ==========================
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    mem_limit: 384m
+
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Required}
+
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?Required}
+      FLIGHT_DB_PASSWORD: ${FLIGHT_DB_PASSWORD:?Required}
+      BOOKING_DB_PASSWORD: ${BOOKING_DB_PASSWORD:?Required}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Required}
+
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/init-microservices.sh:/docker-entrypoint-initdb.d/01-init.sh:ro
+
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+
+  # ==========================
+  # Redis
+  # ==========================
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    mem_limit: 128m
+
+    command:
+      - redis-server
+      - --maxmemory
+      - 64mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+
+  # ==========================
+  # Kafka Volume Permissions
+  # ==========================
+
+  kafka-storage-init:
+    image: apache/kafka:4.1.2
+
+    user: "0:0"
+
+    entrypoint:
+      - /bin/sh
+      - -c
+      - chown -R 1000:1000 /data
+
+    volumes:
+      - kafka-data:/data
+
+
+  # ==========================
+  # Kafka Broker
+  # ==========================
+
+  kafka:
+    image: apache/kafka:4.1.2
+    hostname: kafka
+    restart: unless-stopped
+    mem_limit: 768m
+
+    depends_on:
+      kafka-storage-init:
+        condition: service_completed_successfully
+
+    environment:
+      CLUSTER_ID: 4L6g3nShT-eMCtK--X86sw
+
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+
+      KAFKA_LOG_DIRS: /tmp/kraft-combined-logs
+
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx384m"
+
+    volumes:
+      - kafka-data:/tmp/kraft-combined-logs
+
+
+  # ==========================
+  # Kafka Topic Initialization
+  # ==========================
+
+  kafka-topics-init:
+    image: apache/kafka:4.1.2
+
+    environment:
+      KAFKA_HEAP_OPTS: "-Xms32m -Xmx128m"
+
+    depends_on:
+      kafka:
+        condition: service_started
+
+    entrypoint: ["/bin/bash", "-ec"]
+
+    command:
+      - |
+        for i in {1..40}; do
+          if /opt/kafka/bin/kafka-topics.sh \
+            --bootstrap-server kafka:9092 --list; then
+            break
+          fi
+          sleep 3
+        done
+
+        /opt/kafka/bin/kafka-topics.sh \
+          --bootstrap-server kafka:9092 \
+          --create --if-not-exists \
+          --topic booking.events.v1 \
+          --partitions 3 \
+          --replication-factor 1
+
+        /opt/kafka/bin/kafka-topics.sh \
+          --bootstrap-server kafka:9092 \
+          --create --if-not-exists \
+          --topic booking.events.v1.DLT \
+          --partitions 3 \
+          --replication-factor 1
+
+
+  # ==========================
+  # Configuration Server
+  # ==========================
+
+  config-server:
+    <<: *app
+
+    build:
+      context: .
+      dockerfile: Dockerfile.microservice
+      args:
+        MODULE: config-server
+
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx224m -XX:ActiveProcessorCount=2"
+      CONFIG_PORT: 8888
+      CONFIG_BIND_ADDRESS: 0.0.0.0
+
+    ports:
+      - "127.0.0.1:8888:8888"
+
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "-fsS", "http://localhost:8888/actuator/health"]
+
+
+  # ==========================
+  # Eureka Discovery Server
+  # ==========================
+
+  discovery-server:
+    <<: *app
+
+    build:
+      context: .
+      dockerfile: Dockerfile.microservice
+      args:
+        MODULE: discovery-server
+
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx224m -XX:ActiveProcessorCount=2"
+      DISCOVERY_PORT: 8761
+      DISCOVERY_BIND_ADDRESS: 0.0.0.0
+
+    ports:
+      - "127.0.0.1:8761:8761"
+
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "-fsS", "http://localhost:8761/actuator/health"]
+
+
+  # ==========================
+  # Authentication Service
+  # ==========================
+
+  auth-service:
+    <<: *app
+
+    build:
+      context: .
+      dockerfile: Dockerfile.microservice
+      args:
+        MODULE: auth-service
+
+    user: "${LOCAL_UID:?Required}:${LOCAL_GID:?Required}"
+
+    environment:
+      <<: *app-env
+
+      SERVICE_HOST: auth-service
+
+      AUTH_PORT: 8081
+
+      AUTH_DB_URL: jdbc:postgresql://postgres:5432/auth_db
+      AUTH_DB_USERNAME: auth_user
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?Required}
+
+      AUTH_PRIVATE_KEY: file:/run/keys/private.pem
+      AUTH_PUBLIC_KEY: file:/run/keys/public.pem
+
+    volumes:
+      - ./auth-service/keys/docker:/run/keys:ro
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+      config-server:
+        condition: service_healthy
+
+      discovery-server:
+        condition: service_healthy
+
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "-fsS", "http://localhost:8081/actuator/health"]
+
+
+  # ==========================
+  # Flight Service
+  # ==========================
+
+  flight-service:
+    <<: *app
+
+    build:
+      context: .
+      dockerfile: Dockerfile.microservice
+      args:
+        MODULE: flight-service
+
+    environment:
+      <<: *app-env
+
+      SERVICE_HOST: flight-service
+
+      FLIGHT_PORT: 8082
+      FLIGHT_BIND_ADDRESS: 0.0.0.0
+
+      FLIGHT_DB_URL: jdbc:postgresql://postgres:5432/flight_db
+      FLIGHT_DB_USERNAME: flight_user
+      FLIGHT_DB_PASSWORD: ${FLIGHT_DB_PASSWORD:?Required}
+
+      AUTH_JWKS_URI: http://auth-service:8081/.well-known/jwks.json
+
+      INTERNAL_BOOKING_PASSWORD: ${INTERNAL_BOOKING_PASSWORD:?Required}
+
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+      redis:
+        condition: service_healthy
+
+      auth-service:
+        condition: service_healthy
+
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "-fsS", "http://localhost:8082/actuator/health"]
+
+
+  # ==========================
+  # Booking Service
+  # ==========================
+
+  booking-service:
+    <<: *app
+
+    build:
+      context: .
+      dockerfile: Dockerfile.microservice
+      args:
+        MODULE: booking-service
+
+    environment:
+      <<: *app-env
+
+      SERVICE_HOST: booking-service
+
+      BOOKING_PORT: 8083
+      BOOKING_BIND_ADDRESS: 0.0.0.0
+
+      BOOKING_DB_URL: jdbc:postgresql://postgres:5432/booking_db
+      BOOKING_DB_USERNAME: booking_user
+      BOOKING_DB_PASSWORD: ${BOOKING_DB_PASSWORD:?Required}
+
+      AUTH_JWKS_URI: http://auth-service:8081/.well-known/jwks.json
+
+      FLIGHT_SERVICE_URL: http://flight-service:8082
+
+      INTERNAL_BOOKING_PASSWORD: ${INTERNAL_BOOKING_PASSWORD:?Required}
+
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+      flight-service:
+        condition: service_healthy
+
+      kafka-topics-init:
+        condition: service_completed_successfully
+
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "-fsS", "http://localhost:8083/actuator/health"]
+
+
+  # ==========================
+  # Notification Service
+  # ==========================
+
+  notification-service:
+    <<: *app
+
+    build:
+      context: .
+      dockerfile: Dockerfile.microservice
+      args:
+        MODULE: notification-service
+
+    environment:
+      <<: *app-env
+
+      NOTIFICATION_PORT: 8084
+      NOTIFICATION_BIND_ADDRESS: 0.0.0.0
+
+      NOTIFICATION_DB_URL: jdbc:postgresql://postgres:5432/notification_db
+      NOTIFICATION_DB_USERNAME: notification_user
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Required}
+
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+      config-server:
+        condition: service_healthy
+
+      kafka-topics-init:
+        condition: service_completed_successfully
+
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "-fsS", "http://localhost:8084/actuator/health"]
+
+
+  # ==========================
+  # API Gateway
+  # ==========================
+
+  api-gateway:
+    <<: *app
+
+    build:
+      context: .
+      dockerfile: Dockerfile.microservice
+      args:
+        MODULE: api-gateway
+
+    environment:
+      <<: *app-env
+
+      GATEWAY_PORT: 8080
+      GATEWAY_BIND_ADDRESS: 0.0.0.0
+
+    ports:
+      - "127.0.0.1:8080:8080"
+
+    depends_on:
+      auth-service:
+        condition: service_healthy
+
+      flight-service:
+        condition: service_healthy
+
+      booking-service:
+        condition: service_healthy
+
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
+
+
+volumes:
+  postgres-data:
+  kafka-data:

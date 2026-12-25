@@ -52,3 +52,6 @@ auth-service/keys/
 auth-service/config/
 flight-service/config/
 booking-service/config/
+notification-service/config/
+
+.env.microservices
