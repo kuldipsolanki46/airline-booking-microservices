@@ -29,6 +29,28 @@ spring:
       pageable:
         max-page-size: 100
 
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+
+      acks: all
+
+      properties:
+        enable.idempotence: true
+        request.timeout.ms: 3000
+        delivery.timeout.ms: 10000
+        max.block.ms: 3000
+
+  task:
+    scheduling:
+      pool:
+        size: 2
+
 server:
   address: ${BOOKING_BIND_ADDRESS:127.0.0.1}
   port: ${BOOKING_PORT:8083}
@@ -47,6 +69,13 @@ app:
   flight-service:
 #    base-url: ${FLIGHT_SERVICE_URL:http://localhost:8082}
     internal-password: ${INTERNAL_BOOKING_PASSWORD}
+
+  outbox:
+    publisher-enabled: true
+
+    poll-delay-ms: 5000
+
+    initial-delay-ms: 10000
 
 management:
   endpoints:

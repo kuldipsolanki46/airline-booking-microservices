@@ -37,6 +37,8 @@ public class BookingWorkflowService {
 
     private final FlightClient flightClient;
 
+    private final BookingOutboxService bookingOutboxService;
+
     // ==========================
     // Process Booking
     // ==========================
@@ -82,6 +84,8 @@ public class BookingWorkflowService {
             booking.setStatus(BookingStatus.CONFIRMED);
 
             booking.setFailureReason(null);
+
+            bookingOutboxService.enqueue(booking);
 
         } catch (RestClientResponseException exception) {
 

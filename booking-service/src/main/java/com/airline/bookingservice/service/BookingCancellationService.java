@@ -28,6 +28,8 @@ public class BookingCancellationService {
 
     private final FlightClient flightClient;
 
+    private final BookingOutboxService bookingOutboxService;
+
     // ==========================
     // Persist cancellation intent
     // ==========================
@@ -112,6 +114,8 @@ public class BookingCancellationService {
                 );
 
                 booking.setFailureReason(null);
+
+                bookingOutboxService.enqueue(booking);
 
                 log.info(
                         "Booking cancelled successfully: {}",

@@ -35,7 +35,8 @@ import static org.mockito.Mockito.*;
 
 @SpringBootTest(properties = {
         "app.booking.reconciliation-initial-delay-ms=3600000",
-        "app.booking.reconciliation-delay-ms=3600000"
+        "app.booking.reconciliation-delay-ms=3600000",
+        "app.outbox.publisher-enabled=false"
 })
 @Testcontainers
 class BookingCancellationIntegrationTest {
@@ -70,7 +71,13 @@ class BookingCancellationIntegrationTest {
     @BeforeEach
     void setUp() {
 
-        jdbcTemplate.update("DELETE FROM bookings");
+        jdbcTemplate.update(
+                "DELETE FROM booking_outbox"
+        );
+
+        jdbcTemplate.update(
+                "DELETE FROM bookings"
+        );
     }
 
     // ==========================
