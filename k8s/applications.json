@@ -1,0 +1,871 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "name": "discovery-server",
+        "namespace": "aero"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "discovery-server"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "discovery-server"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "discovery-server",
+                "image": "aero-microservices-discovery-server:latest",
+                "imagePullPolicy": "Never",
+                "ports": [
+                  {
+                    "containerPort": 8761
+                  }
+                ],
+                "env": [
+                  {
+                    "name": "JAVA_TOOL_OPTIONS",
+                    "value": "-Xms64m -Xmx224m -XX:ActiveProcessorCount=2 -Xss512k"
+                  },
+                  {
+                    "name": "MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED",
+                    "value": "true"
+                  },
+                  {
+                    "name": "DISCOVERY_PORT",
+                    "value": "8761"
+                  },
+                  {
+                    "name": "DISCOVERY_BIND_ADDRESS",
+                    "value": "0.0.0.0"
+                  }
+                ],
+                "resources": {
+                  "requests": {
+                    "memory": "256Mi",
+                    "cpu": "100m"
+                  },
+                  "limits": {
+                    "memory": "640Mi",
+                    "cpu": "1"
+                  }
+                },
+                "startupProbe": {
+                  "httpGet": {
+                    "path": "/actuator/health/liveness",
+                    "port": 8761
+                  },
+                  "periodSeconds": 5,
+                  "failureThreshold": 40
+                },
+                "readinessProbe": {
+                  "httpGet": {
+                    "path": "/actuator/health/readiness",
+                    "port": 8761
+                  },
+                  "periodSeconds": 10
+                },
+                "livenessProbe": {
+                  "httpGet": {
+                    "path": "/actuator/health/liveness",
+                    "port": 8761
+                  },
+                  "periodSeconds": 15
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "name": "discovery-server",
+        "namespace": "aero"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "selector": {
+          "app": "discovery-server"
+        },
+        "ports": [
+          {
+            "port": 8761,
+            "targetPort": 8761
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "name": "auth-service",
+        "namespace": "aero"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "auth-service"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "auth-service"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "auth-service",
+                "image": "aero-microservices-auth-service:latest",
+                "imagePullPolicy": "Never",
+                "ports": [
+                  {
+                    "containerPort": 8081
+                  }
+                ],
+                "env": [
+                  {
+                    "name": "JAVA_TOOL_OPTIONS",
+                    "value": "-Xms64m -Xmx224m -XX:ActiveProcessorCount=2 -Xss512k"
+                  },
+                  {
+                    "name": "MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED",
+                    "value": "true"
+                  },
+                  {
+                    "name": "AUTH_PORT",
+                    "value": "8081"
+                  },
+                  {
+                    "name": "SERVER_ADDRESS",
+                    "value": "0.0.0.0"
+                  },
+                  {
+                    "name": "CONFIG_SERVER_URL",
+                    "value": "http://config-server:8888"
+                  },
+                  {
+                    "name": "AUTH_DB_URL",
+                    "value": "jdbc:postgresql://postgres:5432/auth_db"
+                  },
+                  {
+                    "name": "AUTH_DB_USERNAME",
+                    "value": "auth_user"
+                  },
+                  {
+                    "name": "AUTH_PRIVATE_KEY",
+                    "value": "file:/run/keys/private.pem"
+                  },
+                  {
+                    "name": "AUTH_PUBLIC_KEY",
+                    "value": "file:/run/keys/public.pem"
+                  },
+                  {
+                    "name": "AUTH_DB_PASSWORD",
+                    "valueFrom": {
+                      "secretKeyRef": {
+                        "name": "aero-credentials",
+                        "key": "AUTH_DB_PASSWORD"
+                      }
+                    }
+                  },
+                  {
+                    "name": "EUREKA_URL",
+                    "value": "http://discovery-server:8761/eureka/"
+                  },
+                  {
+                    "name": "SERVICE_HOST",
+                    "valueFrom": {
+                      "fieldRef": {
+                        "fieldPath": "status.podIP"
+                      }
+                    }
+                  },
+                  {
+                    "name": "EUREKA_INSTANCE_INSTANCE_ID",
+                    "valueFrom": {
+                      "fieldRef": {
+                        "fieldPath": "metadata.name"
+                      }
+                    }
+                  }
+                ],
+                "resources": {
+                  "requests": {
+                    "memory": "256Mi",
+                    "cpu": "100m"
+                  },
+                  "limits": {
+                    "memory": "640Mi",
+                    "cpu": "1"
+                  }
+                },
+                "startupProbe": {
+                  "httpGet": {
+                    "path": "/actuator/health/liveness",
+                    "port": 8081
+                  },
+                  "periodSeconds": 5,
+                  "failureThreshold": 40
+                },
+                "readinessProbe": {
+                  "httpGet": {
+                    "path": "/actuator/health/readiness",
+                    "port": 8081
+                  },
+                  "periodSeconds": 10
+                },
+                "livenessProbe": {
+                  "httpGet": {
+                    "path": "/actuator/health/liveness",
+                    "port": 8081
+                  },
+                  "periodSeconds": 15
+                },
+                "volumeMounts": [
+                  {
+                    "name": "rsa-keys",
+                    "mountPath": "/run/keys",
+                    "readOnly": true
+                  }
+                ]
+              }
+            ],
+            "securityContext": {
+              "runAsUser": 10001,
+              "runAsGroup": 10001,
+              "fsGroup": 10001
+            },
+            "volumes": [
+              {
+                "name": "rsa-keys",
+                "secret": {
+                  "secretName": "auth-rsa-keys",
+                  "defaultMode": 288
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "name": "auth-service",
+        "namespace": "aero"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "selector": {
+          "app": "auth-service"
+        },
+        "ports": [
+          {
+            "port": 8081,
+            "targetPort": 8081
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "name": "flight-service",
+        "namespace": "aero"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "flight-service"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "flight-service"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "flight-service",
+                "image": "aero-microservices-flight-service:latest",
+                "imagePullPolicy": "Never",
+                "ports": [
+                  {
+                    "containerPort": 8082
+                  }
+                ],
+                "env": [
+                  {
+                    "name": "JAVA_TOOL_OPTIONS",
+                    "value": "-Xms64m -Xmx224m -XX:ActiveProcessorCount=2 -Xss512k"
+                  },
+                  {
+                    "name": "MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED",
+                    "value": "true"
+                  },
+                  {
+                    "name": "FLIGHT_PORT",
+                    "value": "8082"
+                  },
+                  {
+                    "name": "FLIGHT_BIND_ADDRESS",
+                    "value": "0.0.0.0"
+                  },
+                  {
+                    "name": "CONFIG_SERVER_URL",
+                    "value": "http://config-server:8888"
+                  },
+                  {
+                    "name": "FLIGHT_DB_URL",
+                    "value": "jdbc:postgresql://postgres:5432/flight_db"
+                  },
+                  {
+                    "name": "FLIGHT_DB_USERNAME",
+                    "value": "flight_user"
+                  },
+                  {
+                    "name": "AUTH_JWKS_URI",
+                    "value": "http://auth-service:8081/.well-known/jwks.json"
+                  },
+                  {
+                    "name": "REDIS_HOST",
+                    "value": "redis"
+                  },
+                  {
+                    "name": "REDIS_PORT",
+                    "value": "6379"
+                  },
+                  {
+                    "name": "FLIGHT_DB_PASSWORD",
+                    "valueFrom": {
+                      "secretKeyRef": {
+                        "name": "aero-credentials",
+                        "key": "FLIGHT_DB_PASSWORD"
+                      }
+                    }
+                  },
+                  {
+                    "name": "INTERNAL_BOOKING_PASSWORD",
+                    "valueFrom": {
+                      "secretKeyRef": {
+                        "name": "aero-credentials",
+                        "key": "INTERNAL_BOOKING_PASSWORD"
+                      }
+                    }
+                  },
+                  {
+                    "name": "EUREKA_URL",
+                    "value": "http://discovery-server:8761/eureka/"
+                  },
+                  {
+                    "name": "SERVICE_HOST",
+                    "valueFrom": {
+                      "fieldRef": {
+                        "fieldPath": "status.podIP"
+                      }
+                    }
+                  },
+                  {
+                    "name": "EUREKA_INSTANCE_INSTANCE_ID",
+                    "valueFrom": {
+                      "fieldRef": {
+                        "fieldPath": "metadata.name"
+                      }
+                    }
+                  }
+                ],
+                "resources": {
+                  "requests": {
+                    "memory": "256Mi",
+                    "cpu": "100m"
+                  },
+                  "limits": {
+                    "memory": "640Mi",
+                    "cpu": "1"
+                  }
+                },
+                "startupProbe": {
+                  "httpGet": {
+                    "path": "/actuator/health/liveness",
+                    "port": 8082
+                  },
+                  "periodSeconds": 5,
+                  "failureThreshold": 40
+                },
+                "readinessProbe": {
+                  "httpGet": {
+                    "path": "/actuator/health/readiness",
+                    "port": 8082
+                  },
+                  "periodSeconds": 10
+                },
+                "livenessProbe": {
+                  "httpGet": {
+                    "path": "/actuator/health/liveness",
+                    "port": 8082
+                  },
+                  "periodSeconds": 15
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "name": "flight-service",
+        "namespace": "aero"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "selector": {
+          "app": "flight-service"
+        },
+        "ports": [
+          {
+            "port": 8082,
+            "targetPort": 8082
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "name": "booking-service",
+        "namespace": "aero"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "booking-service"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "booking-service"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "booking-service",
+                "image": "aero-microservices-booking-service:latest",
+                "imagePullPolicy": "Never",
+                "ports": [
+                  {
+                    "containerPort": 8083
+                  }
+                ],
+                "env": [
+                  {
+                    "name": "JAVA_TOOL_OPTIONS",
+                    "value": "-Xms64m -Xmx224m -XX:ActiveProcessorCount=2 -Xss512k"
+                  },
+                  {
+                    "name": "MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED",
+                    "value": "true"
+                  },
+                  {
+                    "name": "BOOKING_PORT",
+                    "value": "8083"
+                  },
+                  {
+                    "name": "BOOKING_BIND_ADDRESS",
+                    "value": "0.0.0.0"
+                  },
+                  {
+                    "name": "CONFIG_SERVER_URL",
+                    "value": "http://config-server:8888"
+                  },
+                  {
+                    "name": "BOOKING_DB_URL",
+                    "value": "jdbc:postgresql://postgres:5432/booking_db"
+                  },
+                  {
+                    "name": "BOOKING_DB_USERNAME",
+                    "value": "booking_user"
+                  },
+                  {
+                    "name": "AUTH_JWKS_URI",
+                    "value": "http://auth-service:8081/.well-known/jwks.json"
+                  },
+                  {
+                    "name": "KAFKA_BOOTSTRAP_SERVERS",
+                    "value": "kafka:9092"
+                  },
+                  {
+                    "name": "BOOKING_DB_PASSWORD",
+                    "valueFrom": {
+                      "secretKeyRef": {
+                        "name": "aero-credentials",
+                        "key": "BOOKING_DB_PASSWORD"
+                      }
+                    }
+                  },
+                  {
+                    "name": "INTERNAL_BOOKING_PASSWORD",
+                    "valueFrom": {
+                      "secretKeyRef": {
+                        "name": "aero-credentials",
+                        "key": "INTERNAL_BOOKING_PASSWORD"
+                      }
+                    }
+                  },
+                  {
+                    "name": "EUREKA_URL",
+                    "value": "http://discovery-server:8761/eureka/"
+                  },
+                  {
+                    "name": "SERVICE_HOST",
+                    "valueFrom": {
+                      "fieldRef": {
+                        "fieldPath": "status.podIP"
+                      }
+                    }
+                  },
+                  {
+                    "name": "EUREKA_INSTANCE_INSTANCE_ID",
+                    "valueFrom": {
+                      "fieldRef": {
+                        "fieldPath": "metadata.name"
+                      }
+                    }
+                  }
+                ],
+                "resources": {
+                  "requests": {
+                    "memory": "256Mi",
+                    "cpu": "100m"
+                  },
+                  "limits": {
+                    "memory": "640Mi",
+                    "cpu": "1"
+                  }
+                },
+                "startupProbe": {
+                  "httpGet": {
+                    "path": "/actuator/health/liveness",
+                    "port": 8083
+                  },
+                  "periodSeconds": 5,
+                  "failureThreshold": 40
+                },
+                "readinessProbe": {
+                  "httpGet": {
+                    "path": "/actuator/health/readiness",
+                    "port": 8083
+                  },
+                  "periodSeconds": 10
+                },
+                "livenessProbe": {
+                  "httpGet": {
+                    "path": "/actuator/health/liveness",
+                    "port": 8083
+                  },
+                  "periodSeconds": 15
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "name": "booking-service",
+        "namespace": "aero"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "selector": {
+          "app": "booking-service"
+        },
+        "ports": [
+          {
+            "port": 8083,
+            "targetPort": 8083
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "name": "notification-service",
+        "namespace": "aero"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "notification-service"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "notification-service"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "notification-service",
+                "image": "aero-microservices-notification-service:latest",
+                "imagePullPolicy": "Never",
+                "ports": [
+                  {
+                    "containerPort": 8084
+                  }
+                ],
+                "env": [
+                  {
+                    "name": "JAVA_TOOL_OPTIONS",
+                    "value": "-Xms64m -Xmx224m -XX:ActiveProcessorCount=2 -Xss512k"
+                  },
+                  {
+                    "name": "MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED",
+                    "value": "true"
+                  },
+                  {
+                    "name": "NOTIFICATION_PORT",
+                    "value": "8084"
+                  },
+                  {
+                    "name": "NOTIFICATION_BIND_ADDRESS",
+                    "value": "0.0.0.0"
+                  },
+                  {
+                    "name": "CONFIG_SERVER_URL",
+                    "value": "http://config-server:8888"
+                  },
+                  {
+                    "name": "NOTIFICATION_DB_URL",
+                    "value": "jdbc:postgresql://postgres:5432/notification_db"
+                  },
+                  {
+                    "name": "NOTIFICATION_DB_USERNAME",
+                    "value": "notification_user"
+                  },
+                  {
+                    "name": "KAFKA_BOOTSTRAP_SERVERS",
+                    "value": "kafka:9092"
+                  },
+                  {
+                    "name": "NOTIFICATION_DB_PASSWORD",
+                    "valueFrom": {
+                      "secretKeyRef": {
+                        "name": "aero-credentials",
+                        "key": "NOTIFICATION_DB_PASSWORD"
+                      }
+                    }
+                  }
+                ],
+                "resources": {
+                  "requests": {
+                    "memory": "256Mi",
+                    "cpu": "100m"
+                  },
+                  "limits": {
+                    "memory": "640Mi",
+                    "cpu": "1"
+                  }
+                },
+                "startupProbe": {
+                  "httpGet": {
+                    "path": "/actuator/health/liveness",
+                    "port": 8084
+                  },
+                  "periodSeconds": 5,
+                  "failureThreshold": 40
+                },
+                "readinessProbe": {
+                  "httpGet": {
+                    "path": "/actuator/health/readiness",
+                    "port": 8084
+                  },
+                  "periodSeconds": 10
+                },
+                "livenessProbe": {
+                  "httpGet": {
+                    "path": "/actuator/health/liveness",
+                    "port": 8084
+                  },
+                  "periodSeconds": 15
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "name": "notification-service",
+        "namespace": "aero"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "selector": {
+          "app": "notification-service"
+        },
+        "ports": [
+          {
+            "port": 8084,
+            "targetPort": 8084
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "name": "api-gateway",
+        "namespace": "aero"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "api-gateway"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "api-gateway"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "api-gateway",
+                "image": "aero-microservices-api-gateway:latest",
+                "imagePullPolicy": "Never",
+                "ports": [
+                  {
+                    "containerPort": 8080
+                  }
+                ],
+                "env": [
+                  {
+                    "name": "JAVA_TOOL_OPTIONS",
+                    "value": "-Xms64m -Xmx224m -XX:ActiveProcessorCount=2 -Xss512k"
+                  },
+                  {
+                    "name": "MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED",
+                    "value": "true"
+                  },
+                  {
+                    "name": "GATEWAY_PORT",
+                    "value": "8080"
+                  },
+                  {
+                    "name": "GATEWAY_BIND_ADDRESS",
+                    "value": "0.0.0.0"
+                  },
+                  {
+                    "name": "CONFIG_SERVER_URL",
+                    "value": "http://config-server:8888"
+                  },
+                  {
+                    "name": "EUREKA_URL",
+                    "value": "http://discovery-server:8761/eureka/"
+                  }
+                ],
+                "resources": {
+                  "requests": {
+                    "memory": "256Mi",
+                    "cpu": "100m"
+                  },
+                  "limits": {
+                    "memory": "640Mi",
+                    "cpu": "1"
+                  }
+                },
+                "startupProbe": {
+                  "httpGet": {
+                    "path": "/actuator/health/liveness",
+                    "port": 8080
+                  },
+                  "periodSeconds": 5,
+                  "failureThreshold": 40
+                },
+                "readinessProbe": {
+                  "httpGet": {
+                    "path": "/actuator/health/readiness",
+                    "port": 8080
+                  },
+                  "periodSeconds": 10
+                },
+                "livenessProbe": {
+                  "httpGet": {
+                    "path": "/actuator/health/liveness",
+                    "port": 8080
+                  },
+                  "periodSeconds": 15
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "name": "api-gateway",
+        "namespace": "aero"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "selector": {
+          "app": "api-gateway"
+        },
+        "ports": [
+          {
+            "port": 8080,
+            "targetPort": 8080
+          }
+        ]
+      }
+    }
+  ]
+}
