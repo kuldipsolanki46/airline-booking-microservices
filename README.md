@@ -19,11 +19,50 @@ AERO evolved from a transactional Spring Boot monolith into seven independently 
 
 | Edition | Status |
 |---|---|
-| Monolith (`monolith-v1`) | Deployed on Render with Neon PostgreSQL |
-| Microservices (`feature/microservices-foundation`) | Implemented; validated locally with Docker Compose and kind Kubernetes |
-| Public microservices deployment | Not yet deployed |
+| Monolith | Deployed on Render with Neon PostgreSQL |
+| Microservices | Implemented and validated locally |
+| Docker Compose | Deployment verified |
+| Kubernetes (kind) | Deployment, pod replacement and replica scaling verified |
+| Event-driven workflow | Kafka publishing and notification persistence verified |
+| Continuous Integration | GitHub Actions build and test pipeline |
+| Public microservices hosting | Not deployed |
 
 The hosted monolith demonstrates the original booking workflow. The latest React interface and distributed architecture are available by running the microservices edition locally. The hosted free instance may take time to wake up. All flights and tickets are demonstration data; there is no payment processing.
+
+## Application and Deployment Showcase
+
+The microservices edition has been deployed and validated
+on a local Kubernetes cluster using kind.
+
+### React Frontend
+
+![AERO React Frontend](docs/screenshots/flight-search.webp)
+
+### Kubernetes Deployment
+
+All seven Spring application services and supporting
+infrastructure were running and ready at capture time.
+
+![Kubernetes Pods](docs/screenshots/kubernetes-pods.webp)
+
+### Kubernetes Networking and Persistent Storage
+
+Internal service networking and persistent storage
+for PostgreSQL and Kafka.
+
+![Services and PVCs](docs/screenshots/kubernetes-infrastructure.webp)
+
+### Event-Driven Architecture
+
+Booking confirmation events are published to Kafka
+through the transactional outbox pattern.
+
+![Kafka Events](docs/screenshots/kafka-events.webp)
+
+The Notification Service consumes booking events
+and persists notification records in its own database.
+
+![Notification Records](docs/screenshots/notification-records.webp)
 
 ## Features
 
