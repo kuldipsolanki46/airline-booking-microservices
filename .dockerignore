@@ -34,3 +34,13 @@ notification-service/config/
 
 .env.microservices
 auth-service/keys/
+
+# React / Node.js
+**/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/coverage/
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+npm-debug.log*
