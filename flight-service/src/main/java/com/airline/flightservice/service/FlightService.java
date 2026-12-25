@@ -6,6 +6,7 @@ import com.airline.flightservice.entity.Flight;
 import com.airline.flightservice.exception.DuplicateFlightException;
 import com.airline.flightservice.exception.FlightNotFoundException;
 import com.airline.flightservice.repository.FlightRepository;
+import com.airline.flightservice.cache.FlightCache;
 
 import java.util.List;
 import java.util.Locale;
@@ -24,14 +25,18 @@ public class FlightService {
 
     private final FlightRepository flightRepository;
 
+    private final FlightCache flightCache;
+
     private final SeatReservationRepository reservationRepository;
 
     public FlightService(
             FlightRepository flightRepository,
-            SeatReservationRepository reservationRepository) {
+            SeatReservationRepository reservationRepository,
+            FlightCache flightCache) {
 
         this.flightRepository = flightRepository;
         this.reservationRepository = reservationRepository;
+        this.flightCache = flightCache;
     }
 
     // ==================== NORMALIZATION ====================
@@ -118,12 +123,22 @@ public class FlightService {
     @Transactional(readOnly = true)
     public FlightResponse getFlightById(Long id) {
 
-        Flight flight = flightRepository.findById(id)
-                .orElseThrow(
-                        () -> new FlightNotFoundException(id)
-                );
+        return flightCache.get(id)
+                .orElseGet(() -> {
+                    // If the flight is not in the cache, fetch it from the database.
+                    Flight flight = flightRepository
+                            .findById(id)
+                            .orElseThrow(() ->
+                                    new FlightNotFoundException(id)
+                            );
 
-        return responseBuild(flight);
+                    FlightResponse response =
+                            responseBuild(flight);
+
+                    flightCache.put(id, response);
+
+                    return response;
+                });
     }
 
     // ==================== CREATE FLIGHT ====================
@@ -264,6 +279,8 @@ public class FlightService {
         // updates @UpdateTimestamp before response mapping.
         flightRepository.flush();
 
+        flightCache.evictAfterCommit(id);
+
         return responseBuild(existingFlight);
     }
 
@@ -288,6 +305,8 @@ public class FlightService {
         }
 
         flightRepository.delete(flight);
+
+        flightCache.evictAfterCommit(id);
 
         flightRepository.flush();
     }

@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import com.airline.flightservice.repository.SeatReservationRepository;
+import com.airline.flightservice.cache.FlightCache;
 
 @ExtendWith(MockitoExtension.class)
 class FlightServiceTest {
@@ -42,6 +43,9 @@ class FlightServiceTest {
 
     @Mock
     private SeatReservationRepository reservationRepository;
+
+    @Mock
+    private FlightCache flightCache;
 
     @InjectMocks
     private FlightService flightService;

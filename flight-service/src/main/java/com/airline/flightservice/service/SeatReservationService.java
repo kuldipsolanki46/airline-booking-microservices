@@ -11,6 +11,7 @@ import com.airline.flightservice.exception.FlightNotFoundException;
 
 import com.airline.flightservice.repository.FlightRepository;
 import com.airline.flightservice.repository.SeatReservationRepository;
+import com.airline.flightservice.cache.FlightCache;
 
 import lombok.RequiredArgsConstructor;
 
@@ -29,7 +30,7 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class SeatReservationService {
-
+    private final FlightCache flightCache;
     private final FlightRepository flightRepository;
 
     private final SeatReservationRepository reservationRepository;
@@ -134,6 +135,8 @@ public class SeatReservationService {
 
             SeatReservation savedReservation =
                     reservationRepository.saveAndFlush(reservation);
+
+            flightCache.evictAfterCommit(flightId);
 
             return toResponse(savedReservation);
 
@@ -249,6 +252,8 @@ public class SeatReservationService {
         reservation.setStatus(ReservationStatus.RELEASED);
 
         reservation.setReleasedAt(Instant.now());
+
+        flightCache.evictAfterCommit(flightId);
 
         // Managed entities are automatically persisted
         // through Hibernate dirty checking.

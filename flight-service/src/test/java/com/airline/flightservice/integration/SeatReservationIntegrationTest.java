@@ -39,6 +39,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import com.airline.flightservice.cache.FlightCache;
+
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @SpringBootTest(
         properties = {
@@ -55,6 +58,8 @@ class SeatReservationIntegrationTest {
 
     @Autowired
     private FlightService flightService;
+    @MockitoBean
+    private FlightCache flightCache;
 
     @Autowired
     private SeatReservationService reservationService;
