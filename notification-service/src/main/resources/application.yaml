@@ -1,0 +1,68 @@
+server:
+  port: ${NOTIFICATION_PORT:8084}
+  address: ${NOTIFICATION_BIND_ADDRESS:127.0.0.1}
+  shutdown: graceful
+
+spring:
+
+  application:
+    name: notification-service
+
+  datasource:
+    url: ${NOTIFICATION_DB_URL:jdbc:postgresql://localhost:5432/notification_db}
+    username: ${NOTIFICATION_DB_USERNAME:notification_user}
+    password: ${NOTIFICATION_DB_PASSWORD}
+
+  flyway:
+    enabled: true
+    validate-on-migrate: true
+
+  kafka:
+
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+
+    consumer:
+
+      group-id: notification-service
+
+      auto-offset-reset: earliest
+
+      enable-auto-commit: false
+
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+    listener:
+
+      ack-mode: record
+
+      concurrency: 1
+
+    producer:
+
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+
+      acks: all
+
+      properties:
+        enable.idempotence: true
+        request.timeout.ms: 3000
+        delivery.timeout.ms: 10000
+        max.block.ms: 3000
+
+  config:
+    import: "optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}"
+
+management:
+
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+  endpoint:
+    health:
+      show-details: never

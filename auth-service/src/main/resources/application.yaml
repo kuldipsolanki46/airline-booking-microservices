@@ -24,6 +24,9 @@ spring:
     validate-on-migrate: true
     baseline-on-migrate: false
 
+  config:
+    import: "optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}"
+
 server:
   port: ${AUTH_PORT:8081}
   shutdown: graceful

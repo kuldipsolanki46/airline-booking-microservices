@@ -51,6 +51,9 @@ spring:
       pool:
         size: 2
 
+  config:
+    import: "optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}"
+
 server:
   address: ${BOOKING_BIND_ADDRESS:127.0.0.1}
   port: ${BOOKING_PORT:8083}

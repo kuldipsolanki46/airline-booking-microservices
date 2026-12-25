@@ -31,6 +31,9 @@ spring:
       connect-timeout: 1s
       timeout: 1s
 
+  config:
+    import: "optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}"
+
 server:
   address: ${FLIGHT_BIND_ADDRESS:127.0.0.1}
   port: ${FLIGHT_PORT:8082}
